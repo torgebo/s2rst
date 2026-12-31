@@ -205,6 +205,48 @@ fn from_oriented_loops_empty_input_is_empty() {
     assert!(poly.is_empty_polygon());
 }
 
+/// The result must not depend on the order of the loops. Nesting sorts them, so whether a loop
+/// contained the origin at first must follow the loop, not its position. With the hole first, the
+/// result used to be the complement of the polygon.
+#[test]
+fn from_oriented_loops_does_not_depend_on_loop_order() {
+    let square = |lat: f64, lng: f64, h: f64| {
+        Loop::new(vec![
+            p(lat - h, lng - h),
+            p(lat - h, lng + h),
+            p(lat + h, lng + h),
+            p(lat + h, lng - h),
+        ])
+    };
+    let hole = |lat, lng, h| {
+        let mut l = square(lat, lng, h);
+        l.invert();
+        l
+    };
+    // Two shells, the first with a hole, and an empty loop, which is dropped.
+    let loops = [
+        square(0.0, 0.0, 3.0),
+        hole(0.0, 0.0, 1.0),
+        square(0.0, 20.0, 3.0),
+        Loop::empty(),
+    ];
+    let inside = [p(2.0, 0.0), p(0.0, 20.0)];
+    let outside = [p(0.0, 0.0), p(0.0, 10.0), p(40.0, 40.0), p(0.0, 180.0)];
+    let mut orders = 0;
+    for i in 0..256 {
+        let order = [i & 3, (i >> 2) & 3, (i >> 4) & 3, i >> 6];
+        if (0..4).any(|k| !order.contains(&k)) {
+            continue; // not a permutation
+        }
+        orders += 1;
+        let poly = Polygon::from_oriented_loops(order.map(|k| loops[k].clone()).to_vec());
+        assert_eq!(poly.num_loops(), 3, "{order:?}");
+        assert!(inside.iter().all(|x| poly.contains_point(x)), "{order:?}");
+        assert!(!outside.iter().any(|x| poly.contains_point(x)), "{order:?}");
+    }
+    assert_eq!(orders, 24);
+}
+
 #[test]
 fn decode_many_loops_populates_cumulative_edges() {
     use crate::s2::encoding::{S2Decode, S2Encode};
