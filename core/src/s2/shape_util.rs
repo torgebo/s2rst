@@ -27,13 +27,14 @@ use crate::s2::CellId;
 use crate::s2::Point;
 use crate::s2::builder::S2Error;
 use crate::s2::builder::S2ErrorCode;
+use crate::s2::cell_range_iterator::CellRangeIterator;
 use crate::s2::crossing_edge_query::{CrossingEdgeQuery, CrossingType};
 use crate::s2::edge_crosser::EdgeCrosser;
 use crate::s2::edge_crossings::Crossing;
 use crate::s2::padded_cell::PaddedCell;
 use crate::s2::predicates;
 use crate::s2::shape::{Dimension, Edge, Shape, ShapeEdge, ShapeEdgeId, ShapeId};
-use crate::s2::shape_index::{ShapeIndex, ShapeIndexCell, ShapeIndexIterator};
+use crate::s2::shape_index::{ShapeIndex, ShapeIndexCell};
 use crate::s2::wedge_relations::{self, WedgeRel};
 
 /// Collects all edges from a `ShapeIndexCell` into a vector.
@@ -272,19 +273,19 @@ impl<'a> IndexCrosser<'a> {
         self.visit_edges_edges_crossings(&a_edges, &b_edges, visitor)
     }
 
-    /// Given two iterators positioned such that `ai.cell_id()` contains `bi.cell_id()`,
-    /// visits all crossings between edges of A and B that intersect `ai.cell_id()`.
-    /// Advances both iterators past `ai.cell_id()`.
+    /// Given two iterators positioned such that `ai.id()` contains `bi.id()`,
+    /// visits all crossings between edges of A and B that intersect `ai.id()`.
+    /// Advances both iterators past `ai.id()`.
     fn visit_crossings(
         &mut self,
-        ai: &mut ShapeIndexIterator<'_>,
-        bi: &mut ShapeIndexIterator<'_>,
+        ai: &mut CellRangeIterator<'_>,
+        bi: &mut CellRangeIterator<'_>,
         visitor: &mut dyn FnMut(&ShapeEdge, &ShapeEdge, bool) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
-        debug_assert!(ai.cell_id().contains(bi.cell_id()));
+        debug_assert!(ai.id().contains(bi.id()));
         let ai_cell = ai.index_cell();
         if ai_cell.is_none_or(|c| c.num_edges() == 0) {
-            seek_beyond(bi, ai.cell_id());
+            bi.seek_beyond(ai);
         } else if let Some(a_cell) = ai_cell {
             const EDGE_QUERY_MIN_EDGES: usize = 23;
             let mut b_edges_count = 0;
@@ -295,9 +296,8 @@ impl<'a> IndexCrosser<'a> {
                     if cell_edges > 0 {
                         b_edges_count += cell_edges;
                         if b_edges_count >= EDGE_QUERY_MIN_EDGES {
-                            let ai_id = ai.cell_id();
-                            self.visit_subcell_crossings(a_cell, ai_id, visitor)?;
-                            seek_beyond(bi, ai_id);
+                            self.visit_subcell_crossings(a_cell, ai.id(), visitor)?;
+                            bi.seek_beyond(ai);
                             ai.next();
                             return ControlFlow::Continue(());
                         }
@@ -305,7 +305,7 @@ impl<'a> IndexCrosser<'a> {
                     }
                 }
                 bi.next();
-                if bi.done() || bi.cell_id() > ai.cell_id().range_max() {
+                if bi.done() || bi.id() > ai.range_max() {
                     break;
                 }
             }
@@ -322,11 +322,6 @@ impl<'a> IndexCrosser<'a> {
     }
 }
 
-/// Seeks the iterator beyond the range of `target`.
-fn seek_beyond(it: &mut ShapeIndexIterator<'_>, target: CellId) {
-    it.seek(target.range_max().next());
-}
-
 /// Like `visit_crossing_edge_pairs`, but visits all pairs of crossing edges
 /// where one edge comes from each `ShapeIndex`.
 ///
@@ -337,30 +332,22 @@ pub fn visit_crossing_edge_pairs_ab(
     cross_type: CrossingType,
     visitor: &mut dyn FnMut(&ShapeEdge, &ShapeEdge, bool) -> ControlFlow<()>,
 ) -> ControlFlow<()> {
-    let mut ai = a_index.iter();
-    let mut bi = b_index.iter();
+    let mut ai = CellRangeIterator::new(a_index);
+    let mut bi = CellRangeIterator::new(b_index);
     let mut ab = IndexCrosser::new(a_index, b_index, cross_type, false);
     let mut ba = IndexCrosser::new(b_index, a_index, cross_type, true);
 
-    while !ai.done() || !bi.done() {
-        if ai.done() {
-            break;
-        }
-        if bi.done() {
-            break;
-        }
-        let ai_range_max = ai.cell_id().range_max();
-        let bi_range_min = bi.cell_id().range_min();
-        let bi_range_max = bi.cell_id().range_max();
-        let ai_range_min = ai.cell_id().range_min();
-
-        if ai_range_max < bi_range_min {
-            ai.seek(bi.cell_id().range_min());
-        } else if bi_range_max < ai_range_min {
-            bi.seek(ai.cell_id().range_min());
+    while !ai.done() && !bi.done() {
+        if ai.range_max() < bi.range_min() {
+            // The A and B cells don't overlap, and A precedes B.
+            ai.seek_to(&bi);
+        } else if bi.range_max() < ai.range_min() {
+            // The A and B cells don't overlap, and B precedes A.
+            bi.seek_to(&ai);
         } else {
-            let ai_lsb = ai.cell_id().lsb();
-            let bi_lsb = bi.cell_id().lsb();
+            // One cell contains the other. Determine which cell is larger.
+            let ai_lsb = ai.id().lsb();
+            let bi_lsb = bi.id().lsb();
             match ai_lsb.cmp(&bi_lsb) {
                 std::cmp::Ordering::Greater => {
                     ab.visit_crossings(&mut ai, &mut bi, visitor)?;

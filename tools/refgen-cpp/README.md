@@ -149,6 +149,26 @@ matches only some — the remaining gap is the bug tracked in `BUG.md` §2.
 
 Pinned oracle version: `google/s2geometry` `v0.14.0-39-g8d5c2a8`.
 
+## Polygon-operations oracle (`generate_polygon_ops`)
+
+`generate_polygon_ops` writes
+[`core/tests/data/cpp_polygon_ops_vectors.csv`](../../core/tests/data/cpp_polygon_ops_vectors.csv),
+which `core/tests/cpp_polygon_ops_diff.rs` checks polygon operations and
+`visit_crossing_edge_pairs_ab` against. It makes 1,000 pairs of random overlapping polygons,
+some with a hole or a second shell.
+
+```sh
+cmake --build build --target generate_polygon_ops
+./build/generate_polygon_ops > ../../core/tests/data/cpp_polygon_ops_vectors.csv
+```
+
+A row is `a,b,crossings,intersection,union,difference,symmetric_difference`. A polygon is its
+loops, separated by `/`, each a `;`-separated list of vertices. A vertex is the id of a leaf cell
+(16 hex digits) and stands for that cell's centre. `crossings` is the number of distinct pairs of
+edges that cross or share a vertex. A result is `loops;vertices;area`.
+
+Generated with google/s2geometry `37a4501`.
+
 ## Value-type oracle (`generate_values`)
 
 `generate_values` writes
