@@ -1157,9 +1157,8 @@ impl<'a> LoopCrosser<'a> {
         b_clipped: &crate::s2::shape_index::ClippedShape,
         relation: &mut dyn LoopRelation,
     ) -> bool {
-        let b_num_edges = b_clipped.num_edges();
-        for k in 0..b_num_edges {
-            let bj = b_clipped.edges[k] as usize;
+        for &bj in &b_clipped.edges {
+            let bj = bj as usize;
             if bj as i32 != self.bj_prev + 1 {
                 self.crosser.restart_at(self.b.vertex(bj));
             }
@@ -1205,8 +1204,8 @@ impl<'a> LoopCrosser<'a> {
         b_clipped: &crate::s2::shape_index::ClippedShape,
         relation: &mut dyn LoopRelation,
     ) -> bool {
-        for k in 0..a_clipped.num_edges() {
-            self.start_edge(a_clipped.edges[k] as usize);
+        for &aj in &a_clipped.edges {
+            self.start_edge(aj as usize);
             if self.edge_crosses_cell(b_clipped, relation) {
                 return true;
             }

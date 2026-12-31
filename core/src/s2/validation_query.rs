@@ -773,17 +773,11 @@ impl S2ValidQuery {
                     }
                 }
 
-                let on_boundary = if e.dim == Dimension::Polygon {
-                    true
-                } else if e.dim == Dimension::Polyline {
-                    if let Some(shape) = index.shape(e.shape_id) {
-                        polyline_vertex_is_boundary(shape, e.edge_id as usize, vertidx)
-                    } else {
-                        false
-                    }
-                } else {
-                    false
-                };
+                let on_boundary = e.dim == Dimension::Polygon
+                    || (e.dim == Dimension::Polyline
+                        && index.shape(e.shape_id).is_some_and(|shape| {
+                            polyline_vertex_is_boundary(shape, e.edge_id as usize, vertidx)
+                        }));
 
                 let typea = if tv.on_boundary {
                     TouchType::Boundary

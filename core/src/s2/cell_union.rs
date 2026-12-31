@@ -109,6 +109,7 @@ impl CellUnion {
     /// If `begin` or `end` is neither a leaf cell nor `CellId::end(Level::MAX)`, or if
     /// `begin > end`.
     #[deprecated(
+        since = "0.5.0",
         note = "use `from_begin_end`, the same constructor under its C++ name (`FromBeginEnd`)"
     )]
     pub fn from_range(begin: CellId, end: CellId) -> Self {

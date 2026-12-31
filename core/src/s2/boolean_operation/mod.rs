@@ -520,11 +520,7 @@ impl<'a> Impl<'a> {
         if self.is_boolean_output() {
             let op_type = self.op.op_type;
             let result_empty = self.build_op_type(op_type, a, b);
-            let is_full = if result_empty {
-                is_full_polygon_result_fn(op_type, a, b)
-            } else {
-                false
-            };
+            let is_full = result_empty && is_full_polygon_result_fn(op_type, a, b);
             self.op.result_empty = Some(result_empty && !is_full);
             return;
         }
