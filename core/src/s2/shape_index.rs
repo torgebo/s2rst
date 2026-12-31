@@ -931,10 +931,10 @@ impl<'a> RangeIterator<'a> {
     /// `target` (i.e. `range_max() >= target.range_min()`).
     pub fn seek_to(&mut self, target: &RangeIterator) {
         self.iter.seek(target.range_min());
-        // If the current cell is past the target, check if the previous
-        // cell overlaps the target.
-        if !self.done()
-            && self.range_min() > target.range_max()
+        // If the current cell does not overlap the target, the previous cell
+        // may contain it: such a cell can have a smaller `CellId`. That
+        // includes the last cell of the index, when the seek runs off the end.
+        if (self.done() || self.range_min() > target.range_max())
             && self.iter.prev()
             && self.range_max() < target.range_min()
         {

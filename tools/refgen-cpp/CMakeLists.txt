@@ -18,6 +18,9 @@ target_link_libraries(generate_cellunion PRIVATE s2::s2)
 add_executable(generate_boolean_op generate_boolean_op.cc)
 target_link_libraries(generate_boolean_op PRIVATE s2::s2)
 
+add_executable(generate_polygon_ops generate_polygon_ops.cc)
+target_link_libraries(generate_polygon_ops PRIVATE s2::s2)
+
 add_executable(generate_coding generate_coding.cc)
 target_link_libraries(generate_coding PRIVATE s2::s2)
 
