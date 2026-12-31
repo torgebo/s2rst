@@ -595,18 +595,14 @@ impl<'a> CrossingProcessor<'a> {
         }
 
         // Check for isolated last vertex.
-        if it.crossings_complete()
+        let emit_last_vertex = it.crossings_complete()
             && !is_degenerate
             && self.is_chain_last_vertex_isolated(a_id)
             && (self.polyline_model == PolylineModel::Closed
                 || (!self.polyline_loops_have_boundaries
                     && a.v1 == a_shape.chain_edge(self.chain_id, 0).v0))
-            && self.is_polyline_vertex_inside(r.a1_matches_polyline, r.a1_matches_polygon)
-            && !self.add_point_edge(a.v1, Dimension::Polyline)
-        {
-            return false;
-        }
-        true
+            && self.is_polyline_vertex_inside(r.a1_matches_polyline, r.a1_matches_polygon);
+        !emit_last_vertex || self.add_point_edge(a.v1, Dimension::Polyline)
     }
 
     fn is_polyline_vertex_inside(&self, matches_polyline: bool, matches_polygon: bool) -> bool {

@@ -1079,11 +1079,9 @@ impl Polygon {
         if self.num_loops() != b.num_loops() {
             return false;
         }
-        for i in 0..self.num_loops() {
-            let a_loop = &self.loops[i];
+        for a_loop in &self.loops {
             let mut found = false;
-            for j in 0..b.num_loops() {
-                let b_loop = &b.loops[j];
+            for b_loop in &b.loops {
                 if b_loop.depth() == a_loop.depth()
                     && b_loop.boundary_approx_eq(a_loop, Angle::from_radians(0.0))
                 {
@@ -1470,10 +1468,7 @@ impl Shape for Polygon {
 
     fn chain(&self, chain_id: usize) -> Chain {
         debug_assert!(chain_id < self.num_chains());
-        let mut start = 0;
-        for i in 0..chain_id {
-            start += self.loops[i].num_edges();
-        }
+        let start = self.loops[..chain_id].iter().map(Loop::num_edges).sum();
         Chain::new(start, self.loops[chain_id].num_edges())
     }
 
