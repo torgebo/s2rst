@@ -5,7 +5,9 @@
 # the run, so the weekly CI legs can keep running them. A listed harness that succeeds is an
 # error ("stale known-timeout entry"): record the proof in the catalogue and remove the line.
 # A listed harness that fails, or runs out of memory, fails the run as any other.
-# run-mutants.sh gives a mutant whose expected harness ends in KNOWN-TIMEOUT no verdict.
+# run-mutants.sh gives a mutant no verdict only when every one of its checks ends in
+# KNOWN-TIMEOUT, after waiting out each limit. Prefer a check that can decide: another harness,
+# or an ordinary test (`Test:`), as M-343 to M-345 have.
 iv_exp::p_iexp_02_symmetric__xinv_yinv P-IEXP-02
 iv_exp::p_iexp_02_symmetric__xinv_ynoninv P-IEXP-02
 iv_exp::p_iexp_02_symmetric__xnoninv_yinv P-IEXP-02

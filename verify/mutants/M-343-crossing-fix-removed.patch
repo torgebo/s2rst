@@ -1,8 +1,8 @@
 Mutant: M-343
 Targets: P-IEXP-03
-Expect-Fail: iv_exp::p_iexp_03__mneg
+Expect-Fail:
+Test: core --test cpp_values_diff s1_interval_matches_cpp
 Defect: FR-023's shrink guard is taken out: crossed bounds give almost the full circle again (U-011)
-Tier: slow
 
 diff --git a/core/src/s1/interval.rs b/core/src/s1/interval.rs
 --- a/core/src/s1/interval.rs

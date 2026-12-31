@@ -2,6 +2,7 @@ Mutant: M-621
 Targets: P-CAVAL-02, P-CAARI-01
 Expect-Fail: ca_val::p_caval_02__ari ca_ari::p_caari_01
 Defect: `Add` without its clamp at 4
+Tier: slow
 
 diff --git a/core/src/s1/chord_angle.rs b/core/src/s1/chord_angle.rs
 --- a/core/src/s1/chord_angle.rs

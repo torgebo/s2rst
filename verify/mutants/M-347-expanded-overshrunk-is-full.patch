@@ -1,0 +1,18 @@
+Mutant: M-347
+Targets: P-IEXP-01
+Expect-Fail: iv_exp::p_iexp_01_shrink__xnoninv iv_exp::p_iexp_01_shrink__xinv
+Defect: expanded() gives the full interval, not the empty one, when shrinking to nothing
+Tier: slow
+
+diff --git a/core/src/s1/interval.rs b/core/src/s1/interval.rs
+--- a/core/src/s1/interval.rs
++++ b/core/src/s1/interval.rs
+@@ -430,7 +430,7 @@
+             // Check whether this interval will be empty after expansion, allowing
+             // for a 1-bit rounding error when computing each endpoint.
+             if self.length() + 2.0 * margin - 2.0 * f64::EPSILON <= 0.0 {
+-                return Interval::empty();
++                return Interval::full();
+             }
+         }
+         let mut result = Interval::new(
