@@ -146,12 +146,20 @@ impl Polygon {
     /// The loops should be organized such that shells and holes alternate
     /// in the nesting hierarchy. Depths are assigned automatically based
     /// on containment relationships.
-    pub fn from_loops(mut loops: Vec<Loop>) -> Self {
+    pub fn from_loops(loops: Vec<Loop>) -> Self {
+        Self::from_loops_with_order(loops).0
+    }
+
+    /// Like [`from_loops`](Self::from_loops), but also returns the position in `loops` that each
+    /// of the polygon's loops came from.
+    fn from_loops_with_order(mut loops: Vec<Loop>) -> (Self, Vec<usize>) {
         // Remove empty loops — they are not allowed in a Polygon.
-        loops.retain(|l| !l.is_empty_loop() && l.num_vertices() > 0);
+        let keep = |l: &Loop| !l.is_empty_loop() && l.num_vertices() > 0;
+        let mut order: Vec<usize> = (0..loops.len()).filter(|&i| keep(&loops[i])).collect();
+        loops.retain(keep);
 
         if loops.is_empty() {
-            return Self::empty();
+            return (Self::empty(), order);
         }
 
         // For a single loop, no nesting to determine.
@@ -160,7 +168,8 @@ impl Polygon {
         } else {
             // Simple nesting: sort by area (largest first = outermost shell),
             // then assign depths based on containment.
-            Self::init_nesting(&mut loops);
+            let sorted = Self::init_nesting(&mut loops);
+            order = sorted.into_iter().map(|i| order[i]).collect();
         }
 
         let mut p = Polygon {
@@ -174,7 +183,7 @@ impl Polygon {
             cumulative_edges: Vec::new(),
         };
         p.init_properties();
-        p
+        (p, order)
     }
 
     /// Creates an empty polygon (no loops, no area).
@@ -209,8 +218,6 @@ impl Polygon {
     ///
     /// Corresponds to C++ `S2Polygon::InitOriented`.
     pub fn from_oriented_loops(mut loops: Vec<Loop>) -> Self {
-        use std::collections::HashSet;
-
         // Remove empty loops.
         loops.retain(|l| !l.is_empty_loop() && l.num_vertices() > 0);
 
@@ -219,12 +226,7 @@ impl Polygon {
         }
 
         // Step 1: Remember which loops contain origin.
-        let contained_origin: HashSet<usize> = loops
-            .iter()
-            .enumerate()
-            .filter(|(_, l)| l.contains_origin())
-            .map(|(i, _)| i)
-            .collect();
+        let contained_origin: Vec<bool> = loops.iter().map(Loop::contains_origin).collect();
 
         // Step 2: Normalize loops to make them nestable.
         for l in &mut loops {
@@ -242,7 +244,7 @@ impl Polygon {
         }
 
         // Step 3: Build the polygon with nesting analysis.
-        let mut p = Self::from_loops(loops);
+        let (mut p, order) = Self::from_loops_with_order(loops);
 
         // Step 4: Find the loop adjacent to origin with greatest depth.
         if p.num_loops() > 0 {
@@ -256,8 +258,8 @@ impl Polygon {
             }
 
             // Step 5: If original orientation doesn't match, invert.
-            let origin_loop_originally_contained = contained_origin.contains(&origin_loop_idx);
-            if origin_loop_originally_contained != polygon_contains_origin {
+            // Nesting has reordered the loops, so look up the loop's position in the input.
+            if contained_origin[order[origin_loop_idx]] != polygon_contains_origin {
                 p.invert();
             }
         }
@@ -1197,8 +1199,9 @@ impl Polygon {
     // ─── Private ────────────────────────────────────────────────────
 
     /// Simple nesting assignment: assumes loops are non-overlapping and
-    /// properly nested. Assigns depth based on containment.
-    fn init_nesting(loops: &mut [Loop]) {
+    /// properly nested. Assigns depth based on containment, and sorts the loops
+    /// by it. Returns the old position of each loop.
+    fn init_nesting(loops: &mut [Loop]) -> Vec<usize> {
         let n = loops.len();
         let depths = Self::compute_nesting_depths(loops);
 
@@ -1216,6 +1219,7 @@ impl Polygon {
         for (i, l) in sorted_loops.into_iter().enumerate() {
             loops[i] = l;
         }
+        indices
     }
 
     /// Computes nesting depths for each loop. For each loop i, the depth

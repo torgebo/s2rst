@@ -8,6 +8,9 @@
 //! `visit_crossing_edge_pairs_ab` used to skip a large index cell when the other index's cell
 //! lay in its second half. Its crossings were lost, and the operations returned an empty or
 //! wrong polygon (or, with debug assertions, panicked).
+//!
+//! `Polygon::from_oriented_loops` used to return the complement for some orders of the loops. The
+//! loops and vertices were right; only the area shows it.
 
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
@@ -17,6 +20,9 @@ use s2rst::s2::shape_util::visit_crossing_edge_pairs_ab;
 use s2rst::s2::{CellId, Loop, Polygon};
 
 const VECTORS: &str = include_str!("data/cpp_polygon_ops_vectors.csv");
+
+/// Areas are sums over triangles, so they may differ in the last bits.
+const MAX_AREA_ERROR: f64 = 1e-14;
 
 fn parse_polygon(field: &str) -> Polygon {
     let loops = field.split('/').map(|l| {
@@ -50,8 +56,18 @@ fn difference(got: &Polygon, want: &str) -> Option<String> {
     let fields: Vec<&str> = want.split(';').collect();
     let loops: usize = fields[0].parse().expect("loops");
     let vertices: usize = fields[1].parse().expect("vertices");
-    let same = got.num_loops() == loops && got.num_vertices() == vertices;
-    (!same).then(|| format!("{};{}, C++ {want}", got.num_loops(), got.num_vertices()))
+    let area: f64 = fields[2].parse().expect("area");
+    let same = got.num_loops() == loops
+        && got.num_vertices() == vertices
+        && (got.area() - area).abs() <= MAX_AREA_ERROR;
+    (!same).then(|| {
+        format!(
+            "{};{};{:e}, C++ {want}",
+            got.num_loops(),
+            got.num_vertices(),
+            got.area()
+        )
+    })
 }
 
 /// Calls `check` with each row's two polygons and its remaining fields, and fails with all the
