@@ -384,9 +384,10 @@ jobs:
     # counterexample re-runs, which run-mutants.sh now skips, the workstation took 33, 50 and
     # 54 minutes for specs 001–003, about 3.8, 1.2 and 1.9 hours for specs 004–006, whose
     # weekly-tier mutants have 60 minutes, and 22 minutes for spec 008's first 40 (2026-10-25).
-    # Spec 004's leg is the longest: M-344 and M-345 give no verdict only when
-    # their 60 minutes are up, and M-343's kill took 46 minutes. The xlarge-tier mutant (M-222) is
-    # skipped here.
+    # Spec 004's leg took 3.5 hours until spec 016 gave M-343, M-344 and M-345 a test that
+    # decides them; it no longer waits for their proofs to time out, and is estimated at 35 to 45
+    # minutes. M-621 has the weekly limit, since its proof can need more than 12 minutes to fail.
+    # The xlarge-tier mutant (M-222) is skipped here.
     timeout-minutes: 360
     strategy:
       fail-fast: false

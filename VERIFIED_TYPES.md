@@ -34,7 +34,7 @@ differential vectors are evidence, not proofs; section 4 lists them for the unco
 | Traits with proofs | `S2Encode`/`S2Decode` for 8 of 14 implementors; `Region` for `CellUnion` (the cell tests, 002; the point test, both bounds' containment of each cell's bound and containment implies intersection, 011) and the generic laws for `Cell`, `Cap` (three of four, with lemma stubs), `Rect` (two of four, under contract, spec 010) and `PointRegion` (five of six, spec 011, with the two new laws of the bounding rectangle and the covering); and, by preservation over any members, `RegionUnion` and `RegionIntersection` (three of six, spec 012); the codec round trip under `Cap`'s own equality; the equality laws for the ten value types, and the order laws for `Point`, `ChordAngle` and `Angle` |
 | Kani harnesses | 557 per change (`CellId` 196, `CellUnion` 120, decoding 241) and 272 for the value types (spec 007 adds 36, spec 008 45), plus 27 from spec 010 (24 `ll_*`, 3 `ll_reg`) and 42 from spec 011 (15 `pr_*`, 27 `uf_*`), 32 from spec 012 (`ad_*`), 2 from spec 013 (`cr_reg`) and 51 from spec 014 (49 `cd_fx`, 2 `cd_crash`); 173 more weekly (91, 45, 37) and 87 for the value types (spec 007 adds 10, spec 008 13 and removes 006's `p_ptdst_01__symmetric`), plus 2 from spec 010, 21 from spec 011, 8 from spec 012 and 6 from spec 013; 16 xlarge (decoding, never run). Spec 007 also proves 4 statements by enumerating every `i32` natively (`verify/tests/angle_enumeration.rs`) |
 | Verus | 5 restated codecs, 132 obligations, 17 s |
-| Mutants | 38 `M-0NN`, 25 `M-1NN`, 35 `M-2NN`, 10 `V-NNN`; all killed except `M-222`, whose target is xlarge. For the value types 45 `M-3NN`, 43 `M-4NN`, 40 `M-5NN`: all killed except `M-344`, `M-345` and `M-539`, whose targets time out (no verdict); 39 `M-6NN` for spec 007, 41 `M-7NN` for spec 008, 37 `M-901` … `M-937` for spec 010, 24 `M-950` … `M-973` for spec 011, 14 `M-974` … `M-987` for spec 012, 5 `M-988` … `M-992` for spec 013 and 6 `M-993` … `M-998` for spec 014, all killed |
+| Mutants | 38 `M-0NN`, 25 `M-1NN`, 35 `M-2NN`, 10 `V-NNN`; all killed except `M-222`, whose target is xlarge. For the value types 47 `M-3NN`, 43 `M-4NN`, 40 `M-5NN`: all killed except `M-539`, whose target times out (no verdict). `M-336` and `M-343` to `M-345` are killed by an ordinary test, the comparison with C++, not by a proof (spec 016); 39 `M-6NN` for spec 007, 41 `M-7NN` for spec 008, 37 `M-901` … `M-937` for spec 010, 24 `M-950` … `M-973` for spec 011, 14 `M-974` … `M-987` for spec 012, 5 `M-988` … `M-992` for spec 013 and 6 `M-993` … `M-998` for spec 014, all killed |
 
 ## 2. Types with proofs
 
@@ -112,7 +112,7 @@ differential vectors are evidence, not proofs; section 4 lists them for the unco
   generic trait tests) and D-007 (U-011, `expanded` crossing its bounds; FR-023). The
   upstream findings are U-007 and U-011.
 - **Records:** `verify/values/INVENTORY.md` §1–2, `PROPERTIES.md` §1–3, `MUTANTS.md` (`M-301`
-  … `M-345`), and the spec-004 part of `EVALUATION.md`. That part is still interim: spec
+  … `M-347`), and the spec-004 part of `EVALUATION.md`. That part is still interim: spec
   004's evaluation and final run (its T046, T049) are open.
 
 ### 2.5 `r1::Interval` and `s2::Rect` (spec 005)

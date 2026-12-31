@@ -133,7 +133,7 @@ From the repository root:
 | `make verify-harness H=crash::c_parent` | One harness, by its full name, slow-tier ones included (set `VERIFY_HARNESS_TIMEOUT=30m` for those) |
 | `make verify-slow [F=<0-5\|vertex\|union\|decoding\|values>] [P=…]` | The weekly slow tier: the proofs over the per-change budget (`--features slow`), whole or one part. It runs one harness at a time with 60 minutes each, so it fits a 4-core workstation (the whole tier took 12.9 hours on 2026-10-09); CI sets `VERIFY_JOBS` and the 30-minute budget itself. `F=union` runs the whole `CellUnion` suite with its slow-tier members (the larger property members and the 25-byte decode crash proof), at an 8 GB ceiling. `F=decoding` runs the whole decoding suite with its slow-tier members (the cell-id vector encoder at one and two ids) at an 8 GB ceiling, or with `P=<vectors\|links\|codecs>` one part of it, as `make verify-decoding` does (CI runs the three as separate legs, one harness at a time). `F=values` runs the value-type suite with its slow-tier members (the deeper levels of the `Cell` bound families, the intervals' and the rectangle's expansion containment, the u-v rectangle's centre and exact constructors, the point's unit length, orthogonal directions and `rotate`), at an 8 GB ceiling, or `P=cell\|interval\|real\|rect\|uvrect\|point` one part |
 | `make verify-xlarge [H=cd_xlarge::<fn>]` | The xlarge tier (spec 003): the decoding members over the weekly budget, the tool limits of T029 (`--features xlarge`, module `cd_xlarge`), and since 2026-10-27 five `Cell` float-geometry crash proofs that run out of memory at 8 GiB (`COVERAGE.md`). For a separate machine with 32 GB of memory: one harness at a time, a 26G ceiling (`XLARGE_MEM`), 4 hours each. It refuses to start unless the ceiling plus 2 GiB is available. No CI job runs it |
-| `make verify-mutants [M="M-001 M-016"]` | The mutant campaign, or the listed mutants; `M='M-5*'` selects by pattern (`M-0NN` are spec 001's, … `M-5NN` spec 006's; CI runs one leg per spec). Each runs in a throwaway git worktree, so your tree is never modified. Outcomes: `killed`, `survived`, `no-verdict` (an expected harness times out unmutated too, so it is listed in `known-timeouts.txt`) and `error`, also for a mutant whose headers select no harness and no test. An id or pattern that selects no mutant fails before anything runs. Set `VERIFY_SLOW_HARNESS_TIMEOUT=60m` for the value types' weekly-tier mutants |
+| `make verify-mutants [M="M-001 M-016"]` | The mutant campaign, or the listed mutants; `M='M-5*'` selects by pattern (`M-0NN` are spec 001's, … `M-5NN` spec 006's; CI runs one leg per spec). Each runs in a throwaway git worktree, so your tree is never modified. The outcome is the first that holds: `error` (the patch does not apply, a check did not run to a result, or the headers select no harness and no test), `survived` (some check passes in spite of the defect), `killed` (some check detects it) and `no-verdict` (every check is a harness that times out unmutated too, so it is listed in `known-timeouts.txt`). `survived` and `error` fail the campaign. `MUTANTS.md` lists the proofs and the ordinary tests in columns of their own. Each check leaves its log in `verify/target/mutant-worktrees/`. An id or pattern that selects no mutant fails before anything runs. Set `VERIFY_SLOW_HARNESS_TIMEOUT=60m` for the value types' weekly-tier mutants |
 
 Each run prints one line per harness: name, status (`SUCCESSFUL`, `FAILED`, `OOM`,
 `TIMEOUT`, `ERROR`, `KNOWN-DEFECT D-NNN`, `KNOWN-TIMEOUT` or, for a `should_panic` harness
@@ -183,9 +183,17 @@ Makefile targets or `run-verify.sh`.
    bound that is too small fails rather than hiding cases.
 4. **Cover it.** Add `kani::cover!` for satisfiability and for each main branch.
 5. **Kill a mutant.** Add `mutants/M-NNN-<slug>.patch`: header lines `Mutant`, `Targets`,
-   `Expect-Fail`, `Defect` (and `Tier: slow` for slow-tier harnesses, `Memory: 8G` for one
-   that needs a larger ceiling), then a one-defect `git diff` of `core/`. Run
-   `make verify-mutants M=M-NNN` and expect `killed`.
+   `Expect-Fail`, `Defect` (and `Tier: slow` for slow-tier harnesses, or for a per-change one
+   that needs the longer limit to fail; `Memory: 8G` for one that needs a larger ceiling),
+   then a one-defect `git diff` of `core/`. Run `make verify-mutants M=M-NNN` and expect
+   `killed`. Where no proof can decide the mutant, leave `Expect-Fail` empty and name an
+   ordinary test, `Test: <directory> <cargo test arguments>` (the header may repeat). Use only
+   a test that CI also runs on the unmodified library, in `make test` or a `make verify-*` leg:
+   the runner cannot tell a test that always fails from a kill.
+
+   A change to code that a mutant touches can hide the mutant's defect, so run those mutants
+   again with the change. To list them, for the interval:
+   `grep -l '^diff --git a/core/src/s1/interval.rs' verify/mutants/*.patch`.
 6. **Check the budget** (research R15): 4 GiB and the 12-minute CI limit per harness (8
    minutes on a workstation), and 45 CPU-minutes for the whole run. Over it, split the
    domain into a family (`__f<K>` per face, `__b<L>` per length, `__q<K>` per quadrant).
@@ -243,6 +251,7 @@ remove the line.
 | `COVERAGE.md` | The crash-freedom coverage review of 2026-10-26: the documented panics and the floating-point geometry |
 | `PROPERTIES_BY_KIND.html`, `PROPERTIES.html` | Rendered copies of those two pages; after editing a page, re-render it with `pandoc -f markdown -t html <page>.md -o <page>.html` |
 | `tests/property_kinds.rs` | Keeps that page, the harness docs' kind tags and the catalogues in step |
+| `tests/run_mutants.rs` | The rules of `run-mutants.sh`: outcomes, exit status, table and logs, with stand-ins for the proofs |
 | `src/spec.rs` | The reference model |
 | `src/domain.rs` | Input generators (`any_valid`, `any_valid_on_face`, `with_text`, …) |
 | `src/crash.rs` | Crash-freedom harnesses (`c_*`), and the documented panics (`n_*`, `r_*`; the conventions are at the head of their section) |

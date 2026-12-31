@@ -563,7 +563,8 @@ section gave the 60 minutes as the kill's time.) `M-539` (`normalize` divides by
 length) targets P-PTCLS-03, which does not finish, so it has no verdict, as spec 004's `M-344`
 and `M-345` have none for P-IEXP-03; the runner now reports these as `no-verdict`, not
 `error`. The quickcheck property `prop_from_coords_unit` fails on `M-539` at once, on
-`(0, 0, 2)` (checked 2026-10-14).
+`(0, 0, 2)` (checked 2026-10-14). (Since spec 016, `M-344` and `M-345` are killed by a test;
+see its part below.)
 
 ## `ChordAngle` (FR-025) (spec 006)
 
@@ -732,7 +733,9 @@ The analysis after implementation found four HIGH items; the maintainer decided 
   not fail the campaign. The three were reclassified from `error` by runs at a 1-minute
   limit (their 60-minute runs had timed out); `M-540` was re-run with the new runner and
   killed in 324 s. The runner also no longer re-runs a failed harness for a counterexample.
-  That re-run had taken `M-540` a full hour after its kill in 145 s.
+  That re-run had taken `M-540` a full hour after its kill in 145 s. (Since spec 016, `M-344` and
+  `M-345` are killed by a test, and `no-verdict` needs every check to time out; see its part
+  below.)
 - **SC-003** was amended to leave out the two entries the checker's `sqrt` cannot state; it
   is met at 26 of 28.
 - **Spec 005's records** were completed (its part above), and `VERIFIED_TYPES.md` gained
@@ -2006,3 +2009,105 @@ Ranked:
 | SC-007 API and behaviour unchanged; the gate | met | No library change; `make test` passes. |
 | SC-008 the index by kind | met | `property_kinds` passes. |
 | SC-009 the evaluation answers | met | "Summary", "Recommendations". |
+
+# Spec 016: A mutant campaign that passes and decides
+
+## Summary (spec 016)
+
+The weekly mutant campaign failed in all eight runs from 2026-11-09 to 2026-12-28. Four
+faults, none of them in the library:
+
+- **`M-336` survived** in all eight, and failed leg 3. The mutant had gone stale (below).
+- **`M-343`, `M-344` and `M-345` had no verdict.** Each waited 60 minutes for a proof that is known
+  to time out, so leg 3 took 3.5 hours.
+- **`M-621` failed leg 6 in three of the eight** (11-09, 11-16, 12-14): `ca_ari::p_caari_01` takes
+  11 to 16 minutes to fail on it here, and the limit was 12 minutes.
+- **No failed leg left its logs.** The log names held `::`, which the upload refuses. Seven
+  mutants (`M-720`, `M-728`, `M-929`, `M-932`, `M-934`, `M-967`, `M-971`) also overwrote one of
+  their two test logs with the other.
+
+No library change, no change to an existing mutant's defect, no defect and no upstream finding.
+
+## Why `M-336` stopped being detected (FR-003)
+
+`M-336` moves the low bound of `expanded` the wrong way. P-IEXP-01's proof killed it on 2026-10-13
+at `e60a044`, before FR-023's guard. The guard returns the full circle when a grown interval does
+not contain the original, and that is what the wrong bound gives. So the mutated library returns a
+circle that is too large but does contain the original, and P-IEXP-01 holds on it. A native probe
+of 140,866 expansions found none that broke containment, and 137,545 that were full and should not
+have been. The proof is right to pass. The defect breaks the exact result, P-IEXP-03, which does
+not finish as a proof; the comparison with C++ checks it on samples and sees the defect.
+
+The general lesson is in the README: a change to code that a mutant touches requires running that
+mutant again.
+
+## The checks, with and without their defects (SC-004) (spec 016)
+
+Workstation, 2026-12-31, one harness at a time. "Test" is
+`cargo test --test cpp_values_diff s1_interval_matches_cpp` in `core/`; the four mutants fail on
+an `expanded` row.
+
+| Mutant | Check | With the defect | Without it |
+|--------|-------|-----------------|------------|
+| `M-336`, `M-343`, `M-344`, `M-345` | Test | `FAILED`, all four (106 s with builds) | passes, 0.05 s |
+| `M-346` (new) | `iv_exp::p_iexp_01_grow__xnoninv` | `FAILED`, 24.7 s | `SUCCESSFUL`, 69.0 s |
+| | `iv_exp::p_iexp_01_grow__xinv` | `FAILED`, 15.0 s | `SUCCESSFUL`, 28.8 s |
+| `M-347` (new) | `iv_exp::p_iexp_01_shrink__xnoninv` | `FAILED`, 12.2 s | `SUCCESSFUL`, 20.7 s |
+| | `iv_exp::p_iexp_01_shrink__xinv` | `FAILED`, 44.6 s | `SUCCESSFUL`, 73.5 s |
+| `M-621` (longer limit) | `ca_val::p_caval_02__ari` | `FAILED`, 189.0 s | `SUCCESSFUL`, 14.8 s |
+| | `ca_ari::p_caari_01` | `FAILED`, 956.0 s | `SUCCESSFUL`, 10.2 s |
+
+- **The interval's unit tests cannot replace the comparison with C++:** `M-344` survives them.
+- **An option not taken:** the proof `iv_exp::p_iexp_01_shrink__xinv` kills `M-343`, in 2,284.9 s.
+  On a hosted runner that could exceed the 60-minute limit.
+- **`M-621`** uses at most 27 % of the weekly limit here. If a hosted runner needs more than 30
+  minutes, the fallback is to split `p_caari_01`.
+
+## The campaign's rules (spec 016)
+
+The runner now counts its checks' results and gives the first outcome that holds: `error`,
+`survived`, `killed`, `no-verdict`. One case changed: a defect that some check detects is
+`killed` even when another check has a known time-out; before, it was `no-verdict`. Nothing that
+failed the campaign passes now. `MUTANTS.md` shows tests in a column of their own, so a kill by a
+test cannot be mistaken for a proof.
+
+`tests/run_mutants.rs` checks the rules with stand-ins for Kani and cargo, in about 4 seconds, at
+the start of every per-change `make verify-*` leg. Its 20 outcome cases, run on the old runner,
+differed in the three with a detected defect and a known time-out, and nowhere else. The table's
+columns and the log names failed there too, as they should.
+
+## The final run (spec 016)
+
+`VERIFY_SLOW_HARNESS_TIMEOUT=60m make verify-mutants` over `M-3*`, `M-621` and the seven mutants
+with two test logs (2026-12-31, the final runner and patches): **55 killed, 0 survived, 0
+no-verdict, 0 error**, 65 minutes. The 47 of leg 3 took 47 minutes. `M-621` took 15, its slower
+proof 661.3 s (930.5 s and 956.0 s in two earlier runs). All 124 logs had names that can be
+uploaded, two test logs for each of the seven.
+
+## The gate (spec 016)
+
+`make test` passes on 2026-12-31 (4,260 Rust and 1,174 Python tests, clippy, docs, cargo-deny), and
+so do all the tests of `verify/`. It first failed, on `master` too: `clippy` on nine lints new in Rust
+1.101 (2026-12-22), and `deny` on three advisories for `serde_json` 1.0.154, a development
+dependency. A separate commit fixed both, and this change is rebased onto it. That commit edits no
+code that this feature's mutants touch, so the runs above were not repeated.
+
+## Out of scope (spec 016)
+
+- The weekly `slow` job, which also fails: three known-timeout entries now prove
+  (`p_iexp_02_symmetric__xnoninv_ynoninv`, `p_iexp_02_default`, `c_cell_tests__real`), and
+  `values-regions` was cancelled at 6 hours. The workflow as a whole stays red until that is done.
+- A proof of P-IEXP-03, which stays `not-proven (tool limit)`; its two members keep running weekly.
+- `M-539`, now the only mutant without a verdict. It could get a test in the same way.
+
+## Success criteria (SC-001 … SC-007) (spec 016)
+
+| Criterion | Outcome | Evidence |
+|-----------|---------|----------|
+| SC-001 leg 3 has no survivor, no missing verdict, no error | open (CI) | Here: 47 killed, nothing else. |
+| SC-002 leg 3 under 60 minutes on CI | open (CI) | 47 minutes here. The leg's other mutants took 27 minutes in the run of 2026-12-28. |
+| SC-003 two consecutive weekly runs pass every mutant leg | open (CI) | Needs the push. |
+| SC-004 every check with and without its defect | met | The table above. |
+| SC-005 a failed leg's logs can be downloaded | open (CI) | No log name has a refused character (`tests/run_mutants.rs`, and the run above). |
+| SC-006 recorded outcomes match the first weekly run | open (CI) | Compared with the run of 2026-12-28, 404 mutants: besides this feature's, only `M-222` differs, which CI skips. |
+| SC-007 the gate passes, library unchanged | met | `make test` passes; this change edits nothing in `core/` ("The gate"). |

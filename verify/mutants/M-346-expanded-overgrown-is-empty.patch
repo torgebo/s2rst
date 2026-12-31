@@ -1,0 +1,18 @@
+Mutant: M-346
+Targets: P-IEXP-01
+Expect-Fail: iv_exp::p_iexp_01_grow__xnoninv iv_exp::p_iexp_01_grow__xinv
+Defect: expanded() gives the empty interval, not the full one, when growing past the whole circle
+Tier: slow
+
+diff --git a/core/src/s1/interval.rs b/core/src/s1/interval.rs
+--- a/core/src/s1/interval.rs
++++ b/core/src/s1/interval.rs
+@@ -421,7 +421,7 @@
+             // Check whether this interval will be full after expansion, allowing
+             // for a 1-bit rounding error when computing each endpoint.
+             if self.length() + 2.0 * margin + 2.0 * f64::EPSILON >= 2.0 * PI {
+-                return Interval::full();
++                return Interval::empty();
+             }
+         } else {
+             if self.is_full() {

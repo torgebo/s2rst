@@ -1,8 +1,8 @@
 Mutant: M-345
 Targets: P-IEXP-03
-Expect-Fail: iv_exp::p_iexp_03__mpos
+Expect-Fail:
+Test: core --test cpp_values_diff s1_interval_matches_cpp
 Defect: FR-023's grow guard tests the reverse containment, so almost every growth becomes full
-Tier: slow
 
 diff --git a/core/src/s1/interval.rs b/core/src/s1/interval.rs
 --- a/core/src/s1/interval.rs
