@@ -233,6 +233,8 @@ any change in its own work. `CONTRIBUTING.md` says so. Such an increase can be a
 | (T018 d) | A changed comment in the library | Passes, nothing listed | 52 s |
 | SC-006 | The old covering code on the branch, all files: four parts and a report, and the one command | The same 9 names | 542 s and 227 s |
 | SC-006 | The old covering code on `master`, on GitHub: pull request 20, run 53196539562 | Fails: 384 compared, the same 9 names. The smallest is 3.24 % over (`bench_covering_loop_256_vertices`; 3.23 % on this computer). The checks `test` and `coverage` fail too, in five tests | 5 min 20 s |
+| SC-007 | The page of that run, read by the maintainer | Clear: which benchmark got dearer, and by how much | |
+| (T036) | Pull request 21, only documents under `specs/` | `instruction counts` does not start; `CI`, `test` and `coverage` do | |
 | SC-008 | The same with one `Bench-Accept` line, 2 files | 1 accepted, with its reason; the other 8 still fail | 45 s |
 
 The four parts ran one after the other, with builds, so their time says nothing about SC-005.
@@ -249,11 +251,11 @@ library. It is corrected on `master` by a change of its own (`fdf7ce8`), since t
 |-------------|------------|
 | FR-001, FR-011 | Files are found by `core/benches/*.rs`, nowhere listed; `make -n bench-iai` names 47; 384 compared |
 | FR-002 | Both versions built and run by one job; reports of parts with different tools are refused (tests `Parts`) |
-| FR-003 | Path lists in `bench.yml`, read against R8; `actionlint` finds nothing. **Running it is open** |
+| FR-003 | Path lists in `bench.yml`, read against R8; `actionlint` finds nothing. Run on GitHub for pull requests, a push to `master` and by hand; not started for documents (R11) |
 | FR-004, FR-005 | Tests `States`, at the exact limits; the two numbers are constants at the head of the tool |
 | FR-006 | Tests `Measuring` and `Parts`; the crash above |
 | FR-007 to FR-008b | Tests `Accepting`; the accepted increase above. Squashed and merged messages by test only |
-| FR-009 | Tests `Report`; the summary file written by the four parts' report. **The page on GitHub is open** |
+| FR-009 | Tests `Report`; the summary file written by the four parts' report. The page on GitHub is clear (SC-007, R11) |
 | FR-010 | CI calls `make bench-measure` and `make bench-report`, which use the same code as `make bench-compare` |
 | FR-012 | Artifact `instruction-counts`, 90 days. Downloaded from all five runs of R1; kept until 2027-04-01 |
 | FR-013 | `contents: read`, no secret in the file |
@@ -261,5 +263,5 @@ library. It is corrected on `master` by a change of its own (`fdf7ce8`), since t
 | FR-015 | Principle V (1.3.0), `CONTRIBUTING.md` |
 
 SC-005: the results came after 5 to 11 minutes. Its second half, that the existing checks take no longer, holds for
-their work but not for their waiting (R5). SC-006 is confirmed on GitHub (R11). Open: SC-007 and the pull request with only
-documents (T036).
+their work but not for their waiting (R5). SC-006 and SC-007 are confirmed on GitHub
+(R11). Nothing is open.
