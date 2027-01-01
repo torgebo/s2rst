@@ -155,17 +155,57 @@ Pinned oracle version: `google/s2geometry` `v0.14.0-39-g8d5c2a8`.
 [`core/tests/data/cpp_polygon_ops_vectors.csv`](../../core/tests/data/cpp_polygon_ops_vectors.csv),
 which `core/tests/cpp_polygon_ops_diff.rs` checks polygon operations and
 `visit_crossing_edge_pairs_ab` against. It makes 1,000 pairs of random overlapping polygons,
-some with a hole or a second shell.
+some with a hole or a second shell; and 400 polygons of nested loops in random order.
 
 ```sh
 cmake --build build --target generate_polygon_ops
 ./build/generate_polygon_ops > ../../core/tests/data/cpp_polygon_ops_vectors.csv
 ```
 
-A row is `a,b,crossings,intersection,union,difference,symmetric_difference`. A polygon is its
+A row of `POLYGON_OPS` is `a,b,crossings,intersection,union,difference,symmetric_difference`. A polygon is its
 loops, separated by `/`, each a `;`-separated list of vertices. A vertex is the id of a leaf cell
 (16 hex digits) and stands for that cell's centre. `crossings` is the number of distinct pairs of
 edges that cross or share a vertex. A result is `loops;vertices;area`.
+
+A row of `POLYGON_NESTING` is `loops,nested,oriented,inverted`. `loops` is as above, with `empty`
+for an empty loop. The others are the polygon's loops in order, each as
+`position:depth:parent:last_descendant`, where `position` is the loop's place in `loops`: from
+`InitNested`; from `InitOriented`, with the holes given clockwise; and from `Invert` after
+`InitNested`.
+
+Generated with google/s2geometry `37a4501`.
+
+## Covering oracle (`generate_covering`)
+
+`generate_covering` writes
+[`core/tests/data/cpp_covering_vectors.csv`](../../core/tests/data/cpp_covering_vectors.csv) for
+spec 017 (`specs/017-region-covering-parity`, FR-009). `core/tests/cpp_covering_diff.rs` checks
+shape indexes, `RegionCoverer` and all 12 `Region` types against it, layer by layer, so that a
+failure names the layer it starts in.
+
+```sh
+cmake --build build --target generate_covering
+./build/generate_covering > ../../core/tests/data/cpp_covering_vectors.csv
+```
+
+| Section             | Row                                                                    |
+|---------------------|------------------------------------------------------------------------|
+| `INDEX_CELLS`       | `index,cells,edges per cell`                                           |
+| `REGION_BOUNDS`     | `kind,region,cell_union_bound,rect_bound`                              |
+| `REGION_CELL_TESTS` | `kind,region,cell:XY;…` (X: contains the cell, Y: may intersect it)    |
+| `COVERINGS`         | `kind,region,max_cells;min;max;mod,covering,interior,fast`             |
+
+A vertex is the id of a leaf cell (16 hex digits) and stands for its centre. A list of more than 24
+cells is `#count:hash`, with the 64-bit FNV-1a hash of the ids' little-endian bytes. Regions:
+
+- `cap`: `centre;length2`, `empty` or `full`; `rect`: the four bounds; `cell`, `cell_union`: ids;
+  `point`: a vertex; `polyline`, `loop`: vertices; `polygon`: loops separated by `/`. `loop` and
+  `polygon` can be `empty` or `full`.
+- `union`, `intersection`: `loop|cap`.
+- `index`: shapes separated by `|`, each `P:` (points), `L:` (a polyline) or `G:` (a polygon).
+  `buffered`: `index@length2` of the radius.
+
+Interior coverings of polylines stop at level 12: upstream searches every cell along the line.
 
 Generated with google/s2geometry `37a4501`.
 

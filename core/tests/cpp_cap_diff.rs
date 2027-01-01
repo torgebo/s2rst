@@ -11,8 +11,6 @@
 //!   against C++'s within 10⁻¹², its centre within 10⁻¹⁵ (except for antipodal centres, where
 //!   the direction is ill-conditioned). Neither union contains both caps on every row (K9, U-015): the
 //!   counts are pinned.
-//! - `RegionCoverer`'s covering of a cap differs from C++'s on 38 of 836 rows, though the cap's
-//!   cell tests and `cell_union_bound` match: the coverer itself (K10, a follow-up); pinned.
 //! - The constructors from a height or an area: spec 007's option B maps a negative length to
 //!   `NEGATIVE` (−1), where upstream's `FromLength2` keeps it.
 //!
@@ -201,7 +199,7 @@ fn cap_ops_match_cpp() {
 #[test]
 fn cap_bounds_match_cpp() {
     let coverer = RegionCoverer::new().max_cells(8);
-    let (mut n, mut coverings_differing) = (0, 0);
+    let mut n = 0;
     for row in section("CAP_BOUNDS") {
         // cx,cy,cz,l,results,note
         let a = cap(&row[0..3], row[3]);
@@ -222,19 +220,11 @@ fn cap_bounds_match_cpp() {
         assert_eq!(bound, ids(r[4]), "cell_union_bound: {ctx}");
         let mut cov: Vec<u64> = coverer.covering(&a).iter().map(|id| id.id()).collect();
         cov.sort_unstable();
-        if cov != ids(r[5]) {
-            // K10: `RegionCoverer` itself differs from C++'s on some caps, though the cap's cell
-            // tests and `cell_union_bound` match (outside spec 008's scope; a follow-up).
-            assert!(cov.len() <= 8, "covering within max_cells: {ctx}");
-            coverings_differing += 1;
-        }
+        // K10 of spec 008, fixed by spec 017 (F1): 38 rows differed.
+        assert_eq!(cov, ids(r[5]), "covering: {ctx}");
         n += 1;
     }
     assert_eq!(n, 836);
-    assert_eq!(
-        coverings_differing, 38,
-        "K10's count changed: re-check RegionCoverer against C++"
-    );
 }
 
 /// K9 and U-015: neither upstream's `Union` nor the library's contains both caps on every row,

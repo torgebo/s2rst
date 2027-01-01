@@ -608,6 +608,11 @@ impl Region for Polyline {
         false
     }
 
+    /// A polyline has no interior.
+    fn may_contain_cells(&self) -> bool {
+        false
+    }
+
     fn intersects_cell(&self, cell: &Cell) -> bool {
         if self.vertices.is_empty() {
             return false;

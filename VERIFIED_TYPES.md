@@ -204,7 +204,8 @@ differential vectors are evidence, not proofs; section 4 lists them for the unco
   `Deserialize`; each with a test that failed before. Then K8: the empty cap's covering is
   upstream's four cells (it was none). Differential tests against new C++ vectors
   (`cpp_cap_diff`) pin the remaining differences: K9 and U-015 (neither union always contains
-  both caps) and K10 (the region coverer, a follow-up).
+  both caps). K10 (the region coverer) is closed by spec 017: coverings of caps match C++ on all
+  836 rows.
 - **Two new methods.** *Function contracts* replace `asin`, `atan2` and `cos` (unsupported or
   loosely modelled by the checker) by their ranges, tested against libm: 8 entries are crash-proven
   under contract. *Lemma stubs* replace a function a law computes twice on one input by a pure

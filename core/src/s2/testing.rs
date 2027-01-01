@@ -23,13 +23,19 @@
         reason = "usize -> i32/i64 for test helper values — always small"
     )
 )]
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use rand::Rng;
 
 use crate::r3::Vector;
 use crate::s2::Face;
 use crate::s2::coords::{Level, MAX_CELL_LEVEL};
 use crate::s2::point::{from_frame, get_frame};
-use crate::s2::{Cap, CellId, Loop, Point, Polygon};
+use crate::s2::region_coverer::RegionCoverer;
+use crate::s2::shape::{Chain, ChainPosition, Dimension, Edge, ReferencePoint, Shape};
+use crate::s2::shape_index::ShapeIndex;
+use crate::s2::{Cap, Cell, CellId, CellUnion, LatLng, Loop, Point, Polygon, Rect, Region};
 
 /// Returns a random unit-length point on the sphere.
 pub fn random_point(rng: &mut impl Rng) -> Point {
@@ -183,6 +189,165 @@ pub fn check_covering(
             child = child.next();
         }
     }
+}
+
+/// A shape that counts how often its edges are read, to test the cost of a query by something that
+/// is the same on every run.
+#[derive(Debug)]
+pub struct CountingShape {
+    shape: Box<dyn Shape>,
+    edges_read: Arc<AtomicUsize>,
+}
+
+impl CountingShape {
+    /// An index of `shape` alone, and the number of its edges read since the index was built.
+    pub fn index(shape: Box<dyn Shape>) -> (ShapeIndex, Arc<AtomicUsize>) {
+        let edges_read = Arc::new(AtomicUsize::new(0));
+        let mut index = ShapeIndex::new();
+        index.add(Box::new(CountingShape {
+            shape,
+            edges_read: Arc::clone(&edges_read),
+        }));
+        index.build();
+        edges_read.store(0, Ordering::Relaxed);
+        (index, edges_read)
+    }
+}
+
+impl Shape for CountingShape {
+    fn num_edges(&self) -> usize {
+        self.shape.num_edges()
+    }
+    fn edge(&self, id: usize) -> Edge {
+        self.edges_read.fetch_add(1, Ordering::Relaxed);
+        self.shape.edge(id)
+    }
+    fn reference_point(&self) -> ReferencePoint {
+        self.shape.reference_point()
+    }
+    fn num_chains(&self) -> usize {
+        self.shape.num_chains()
+    }
+    fn chain(&self, chain_id: usize) -> Chain {
+        self.shape.chain(chain_id)
+    }
+    fn chain_edge(&self, chain_id: usize, offset: usize) -> Edge {
+        self.edges_read.fetch_add(1, Ordering::Relaxed);
+        self.shape.chain_edge(chain_id, offset)
+    }
+    fn chain_position(&self, edge_id: usize) -> ChainPosition {
+        self.shape.chain_position(edge_id)
+    }
+    fn dimension(&self) -> Dimension {
+        self.shape.dimension()
+    }
+}
+
+/// A region that counts the cell tests made on it.
+#[derive(Debug)]
+pub struct CountingRegion<'a> {
+    region: &'a dyn Region,
+    /// Calls of `contains_cell` and `intersects_cell`.
+    pub cell_tests: AtomicUsize,
+}
+
+impl<'a> CountingRegion<'a> {
+    /// Counts the cell tests on `region` from now on.
+    pub fn new(region: &'a dyn Region) -> Self {
+        CountingRegion {
+            region,
+            cell_tests: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl Region for CountingRegion<'_> {
+    fn cap_bound(&self) -> Cap {
+        self.region.cap_bound()
+    }
+    fn rect_bound(&self) -> Rect {
+        self.region.rect_bound()
+    }
+    fn cell_union_bound(&self) -> Vec<CellId> {
+        self.region.cell_union_bound()
+    }
+    fn contains_cell(&self, cell: &Cell) -> bool {
+        self.cell_tests.fetch_add(1, Ordering::Relaxed);
+        self.region.contains_cell(cell)
+    }
+    fn intersects_cell(&self, cell: &Cell) -> bool {
+        self.cell_tests.fetch_add(1, Ordering::Relaxed);
+        self.region.intersects_cell(cell)
+    }
+    fn contains_point(&self, p: &Point) -> bool {
+        self.region.contains_point(p)
+    }
+    fn may_contain_cells(&self) -> bool {
+        self.region.may_contain_cells()
+    }
+}
+
+/// A closed ring of `n` vertices, about 5° in radius, with five bulges: the shape of the benches
+/// `covering_built_regions` in `benches/region_coverer.rs`.
+pub fn bulging_ring(n: usize) -> Vec<Point> {
+    (0..n)
+        .map(|i| {
+            let angle = std::f64::consts::TAU * i as f64 / n as f64;
+            let radius = 5.0 * (1.0 + 0.3 * (5.0 * angle).sin());
+            LatLng::from_degrees(radius * angle.sin(), radius * angle.cos()).to_point()
+        })
+        .collect()
+}
+
+/// The cell tests and the edges read for a covering, and for an interior covering, of `region`,
+/// whose index has the counter `edges_read`. Checks that the coverings are `expected`.
+pub fn covering_work(
+    region: &dyn Region,
+    edges_read: &AtomicUsize,
+    expected: &[CellUnion; 2],
+) -> [[usize; 2]; 2] {
+    let coverer = RegionCoverer::new();
+    [false, true].map(|interior| {
+        let counting = CountingRegion::new(region);
+        edges_read.store(0, Ordering::Relaxed);
+        let covering = if interior {
+            coverer.interior_covering(&counting)
+        } else {
+            coverer.covering(&counting)
+        };
+        assert_eq!(covering, expected[usize::from(interior)]);
+        [&counting.cell_tests, edges_read].map(|n| n.load(Ordering::Relaxed))
+    })
+}
+
+/// Checks the results of [`covering_work`] for a small region and a large one of the same outline:
+///
+/// - the large one takes at most twice as many cell tests;
+/// - no cell test reads more than the edges of one index cell, at most twice: once to see whether
+///   they meet the cell, and once to see whether its centre is inside. An index cell has at most 10
+///   edges by default (more only where edges are long, which these are not).
+///
+/// # Panics
+///
+/// If one of these does not hold.
+pub fn check_work_does_not_grow(small: [[usize; 2]; 2], large: [[usize; 2]; 2]) {
+    for (kind, i) in [("covering", 0), ("interior covering", 1)] {
+        let ([small_tests, _], [large_tests, _]) = (small[i], large[i]);
+        assert!(small_tests > 0, "{kind}: no cell tests counted");
+        assert!(
+            large_tests <= 2 * small_tests,
+            "{kind}: {small_tests} cell tests, then {large_tests}"
+        );
+        for [cell_tests, edges_read] in [small[i], large[i]] {
+            assert!(
+                edges_read <= 20 * cell_tests,
+                "{kind}: {cell_tests} cell tests read {edges_read} edges"
+            );
+        }
+    }
+    // The interior covering of the small region tests cells within the index's, so if the counter
+    // works, it is not zero.
+    assert!(small[1][1] > 0, "no edges counted");
 }
 
 /// Generates `num_points` regularly spaced points on a circle of given

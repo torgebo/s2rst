@@ -13,8 +13,9 @@ use std::hint::black_box;
 use s2rst::s1;
 use s2rst::s2::Face;
 use s2rst::s2::Level;
+use s2rst::s2::polyline::Polyline;
 use s2rst::s2::region_coverer::RegionCoverer;
-use s2rst::s2::{Cap, Cell, CellId, CellUnion, LatLng, Loop};
+use s2rst::s2::{Cap, Cell, CellId, CellUnion, LatLng, Loop, Point, Polygon};
 
 #[library_benchmark]
 fn bench_covering_cap() -> CellUnion {
@@ -150,6 +151,67 @@ fn bench_covering_loop_256_vertices() -> CellUnion {
     black_box(coverer.covering(&loop_))
 }
 
+// ─── Cost against the number of vertices ────────────────────────────────
+// The region is built outside the measured part and returned, so that dropping it is not measured
+// either. The cost must not grow with the vertices (specs/017-region-covering-parity, SC-004).
+
+/// A closed ring of `n` vertices, about 5° in radius, with five bulges.
+fn ring(n: usize) -> Vec<Point> {
+    (0..n)
+        .map(|i| {
+            let angle = 2.0 * std::f64::consts::PI * i as f64 / n as f64;
+            let radius = 5.0 * (1.0 + 0.3 * (5.0 * angle).sin());
+            LatLng::from_degrees(radius * angle.sin(), radius * angle.cos()).to_point()
+        })
+        .collect()
+}
+
+fn make_loop(n: usize) -> Loop {
+    Loop::new(ring(n))
+}
+
+fn make_polygon(n: usize) -> Polygon {
+    let polygon = Polygon::from_loops(vec![make_loop(n)]);
+    black_box(polygon.shape_index().iter().done());
+    polygon
+}
+
+/// 1,000 km along the equator, in 1 km steps.
+fn make_line() -> Polyline {
+    let vertices = (0..=1000).map(|i| LatLng::from_degrees(0.0, 0.008_993 * f64::from(i)));
+    Polyline::new(vertices.map(|v| v.to_point()).collect())
+}
+
+#[library_benchmark]
+#[bench::vertices_1000(make_loop(1_000))]
+#[bench::vertices_100000(make_loop(100_000))]
+fn bench_built_loop(region: Loop) -> (CellUnion, Loop) {
+    let covering = RegionCoverer::new().covering(black_box(&region));
+    (covering, region)
+}
+
+#[library_benchmark]
+#[bench::vertices_1000(make_polygon(1_000))]
+#[bench::vertices_100000(make_polygon(100_000))]
+fn bench_built_polygon(region: Polygon) -> (CellUnion, Polygon) {
+    let covering = RegionCoverer::new().covering(black_box(&region));
+    (covering, region)
+}
+
+#[library_benchmark]
+#[bench::km_1000(make_line())]
+fn bench_polyline(region: Polyline) -> (CellUnion, Polyline) {
+    let covering = RegionCoverer::new().covering(black_box(&region));
+    (covering, region)
+}
+
+#[library_benchmark]
+#[bench::km_1000(make_line())]
+fn bench_polyline_interior(region: Polyline) -> (CellUnion, Polyline) {
+    let covering = RegionCoverer::new().interior_covering(black_box(&region));
+    (covering, region)
+}
+
 library_benchmark_group!(
     name = region_coverer_benchmarks;
     benchmarks =
@@ -173,8 +235,18 @@ library_benchmark_group!(
         bench_covering_loop_256_vertices
 );
 
+library_benchmark_group!(
+    name = covering_built_regions;
+    benchmarks =
+        bench_built_loop,
+        bench_built_polygon,
+        bench_polyline,
+        bench_polyline_interior
+);
+
 main!(
     library_benchmark_groups = region_coverer_benchmarks,
     covering_cell_union,
-    covering_loop_scaling
+    covering_loop_scaling,
+    covering_built_regions
 );

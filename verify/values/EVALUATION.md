@@ -1013,7 +1013,8 @@ stubs.
 - **Findings:** U-015 (upstream's `Union` does not enclose both caps on 337 of 1,089 rows) and
   Kani's compiler crash on a `thread_local!` stub. Neither is reported yet: both need the
   maintainer's approval. U-015 is recorded in `UPSTREAM.md`, the place for upstream reports
-  (T060). K9 is a documented deviation; K10 is in the coverer.
+  (T060). K9 is a documented deviation; K10 is in the coverer (closed by
+  spec 017).
 - **Non-vacuity:** all 41 mutants `M-701` … `M-741` are killed.
 
 ## Lemma stubs and function contracts (spec 008)
@@ -1160,7 +1161,8 @@ Found by the C++ vectors, documented, not changed:
   or nearly single-point cap; upstream's misses on 337 (U-015). Documented; `add_cap` keeps its
   guarantee (P-CPGRO-02).
 - **K10**: `RegionCoverer`'s coverings of caps differ from C++'s on 38 of 836 rows, though the
-  cap's cell tests and `cell_union_bound` match on every row: in the coverer (T061).
+  cap's cell tests and `cell_union_bound` match on every row: in the coverer (T061). *Closed by
+  spec 017 (F1):* the coverer merged siblings during its search; now 0 of 836 rows differ.
 
 Harness faults found on the way (no library change): P-CPBND-02 at +∞ (CBMC's `x / ∞`),
 L-CP-08 at −0 (`ZERO + −0` is +0: the statement then excluded zero; since the code review it
@@ -1301,7 +1303,7 @@ U-015 is recorded in `UPSTREAM.md` (T060) and Kani's `thread_local!` crash in `K
    identical restatement; candidates in "Lemma stubs and function contracts".
 3. **State P-CPBND-02 on the library's own function**: a `#[doc(hidden)]` level helper in `cap.rs`
    would let the harness call it instead of a copy of its expression.
-4. **Follow-ups outside this spec:** K10 (the coverer, T061); the inexact private
+4. **Follow-ups outside this spec:** K10 (the coverer, T061; done in spec 017); the inexact private
    `ieee_remainder` of `core/src/s1/interval.rs:589`, whose comment says "same as C
    `remainder()`" (T058; spec 004's `expanded`).
 
@@ -1365,7 +1367,7 @@ on the workstation only. SC-001 is met in part and SC-003 is not met.
 | SC-005 non-vacuity | met | All 41 mutants are killed, and every proven §10 entry has one ("Non-vacuity"). All 14 per-change crash harnesses satisfy their covers, the seven added at T052 included, and so do the two weekly edge-test members. The lemmas L-CP-* are facts the stubs rely on, not catalogue entries; `M-730` and `M-731` show the laws depend on them. |
 | SC-006 per change under 10 minutes on CI | met on the workstation | `P=cap`: 7 min 39 s of wall time with 4 jobs, build and crate tests included; 1,246.8 s of harness time. Not measured on the hosted runner: that needs a push (T056). |
 | SC-007 regression tests; the probe's differences gone | met | K1–K7 are fixed in six commits (K2 and K3 share one), each with a test that failed before its fix (`7ab5b66` … `80e0ed8`). After the fixes, every probe case matches C++ (`probe/rust/survey_rust_after.txt`, `30be646`). |
-| SC-008 differential tests | met | `cpp_cap_diff` passes on every row. Its deviation rows are those the rustdoc documents: K9 (`union`'s margin, 7 rows); K8's empty-cap row is exact since the change (`8c91967`). K10's 38 rows are the coverer's, outside `Cap` (T061). |
+| SC-008 differential tests | met | `cpp_cap_diff` passes on every row. Its deviation rows are those the rustdoc documents: K9 (`union`'s margin, 7 rows); K8's empty-cap row is exact since the change (`8c91967`). K10's 38 rows are the coverer's, outside `Cap` (T061); 0 since spec 017. |
 | SC-009 API and behaviour unchanged otherwise | met | The commits change only FR-017 to FR-023, then D-009 and K8 at the maintainer's choice (2026-10-25). `make test` passed before the records (04:55), after them, and after the two fixes ("Final run"). |
 | SC-010 panics documented | met | "`# Panics` and domain documentation added". |
 | SC-011 index by kind | met | Every new id appears once in `PROPERTIES_BY_KIND.md`, `property_kinds` passes, and the HTML is re-rendered. |

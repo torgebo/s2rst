@@ -854,6 +854,8 @@ impl S2Encode for Polygon {
     }
 }
 
+/// The lossless format keeps the order in which the loops were stored: see [`Polygon::loops`] about
+/// data written by release 0.5.2 or earlier.
 impl S2Decode for Polygon {
     fn decode(r: &mut dyn Read) -> io::Result<Self> {
         let version = read_u8(r)?;

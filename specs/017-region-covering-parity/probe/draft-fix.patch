@@ -1,0 +1,327 @@
+diff -ru core/src/s2/latlng_rect_bounder.rs b/core/src/s2/latlng_rect_bounder.rs
+--- a/core/src/s2/latlng_rect_bounder.rs
++++ b/core/src/s2/latlng_rect_bounder.rs
+@@ -107,7 +107,7 @@
+ 
+                 let m_error = 6.06638e-16 * n_norm + 6.83174e-31;
+                 if m_a * m_b < 0.0 || m_a.abs() <= m_error || m_b.abs() <= m_error {
+-                    let max_lat = (n.x.hypot(n.y)).atan2(n.z.abs()) + 3.0 * f64::EPSILON;
++                    let max_lat = (n.x * n.x + n.y * n.y).sqrt().atan2(n.z.abs()) + 3.0 * f64::EPSILON;
+                     let max_lat = max_lat.min(FRAC_PI_2);
+ 
+                     // Bound the latitude budget for nearby points.
+diff -ru core/src/s2/padded_cell.rs b/core/src/s2/padded_cell.rs
+--- a/core/src/s2/padded_cell.rs
++++ b/core/src/s2/padded_cell.rs
+@@ -247,7 +247,7 @@
+         // The highest bit position where the two endpoints differ tells us
+         // the first level at which at least two children intersect rect.
+         let level_msb = (((i_xor | j_xor) as u64) << 1) + 1;
+-        let level = i32::from(MAX_CELL_LEVEL) - (64 - level_msb.leading_zeros() as i32);
++        let level = i32::from(MAX_CELL_LEVEL) - (63 - level_msb.leading_zeros() as i32);
+         if level <= i32::from(self.level) {
+             return self.id;
+         }
+diff -ru core/src/s2/polygon.rs b/core/src/s2/polygon.rs
+--- a/core/src/s2/polygon.rs
++++ b/core/src/s2/polygon.rs
+@@ -1523,54 +1523,11 @@
+     }
+ 
+     fn cell_union_bound(&self) -> Vec<CellId> {
+-        self.cap_bound().cell_union_bound()
+-    }
+-
+-    fn contains_cell(&self, cell: &Cell) -> bool {
+-        CellVertex::ALL
+-            .into_iter()
+-            .all(|v| self.contains_point(&cell.vertex(v)))
+-    }
+-
+-    fn intersects_cell(&self, cell: &Cell) -> bool {
+-        if !self.bound.intersects(cell.rect_bound()) {
+-            return false;
+-        }
+-        // Check if any cell vertex is inside the polygon.
+-        for &v in &CellVertex::ALL {
+-            if self.contains_point(&cell.vertex(v)) {
+-                return true;
+-            }
+-        }
+-        // Check if any polygon vertex is inside the cell.
+-        for l in &self.loops {
+-            for i in 0..l.num_vertices() {
+-                if cell.contains_point(&l.vertex(i)) {
+-                    return true;
+-                }
+-            }
+-        }
+-        // Check if any polygon edge crosses any cell edge.
+-        let cell_vertices: [Point; 4] = CellVertex::ALL.map(|v| cell.vertex(v));
+-        for l in &self.loops {
+-            for i in 0..l.num_vertices() {
+-                let a = l.vertex(i);
+-                let b = l.vertex(i + 1);
+-                for j in 0..4 {
+-                    if edge_crossings::edge_or_vertex_crossing(
+-                        a,
+-                        b,
+-                        cell_vertices[j],
+-                        cell_vertices[(j + 1) % 4],
+-                    ) {
+-                        return true;
+-                    }
+-                }
+-            }
+-        }
+-        false
++        crate::s2::shape_index_region::ShapeIndexRegion::new(&self.index).cell_union_bound()
+     }
+ 
++    fn contains_cell(&self, cell: &Cell) -> bool { crate::s2::shape_index_region::ShapeIndexRegion::new(&self.index).contains_cell(cell) }
++    fn intersects_cell(&self, cell: &Cell) -> bool { crate::s2::shape_index_region::ShapeIndexRegion::new(&self.index).intersects_cell(cell) }
+     fn contains_point(&self, p: &Point) -> bool {
+         if !self.bound.contains_point(*p) {
+             return false;
+diff -ru core/src/s2/polyline.rs b/core/src/s2/polyline.rs
+--- a/core/src/s2/polyline.rs
++++ b/core/src/s2/polyline.rs
+@@ -588,6 +588,10 @@
+ // ─── Region implementation ──────────────────────────────────────────────
+ 
+ impl Region for Polyline {
++    fn may_contain_cells(&self) -> bool {
++        false
++    }
++
+     fn cap_bound(&self) -> Cap {
+         self.rect_bound().cap_bound()
+     }
+diff -ru core/src/s2/region_coverer.rs b/core/src/s2/region_coverer.rs
+--- a/core/src/s2/region_coverer.rs
++++ b/core/src/s2/region_coverer.rs
+@@ -171,7 +171,7 @@
+         let mut c = Coverer::new(self);
+         c.interior_covering = false;
+         c.covering_internal(region);
+-        let mut cu = c.result;
++        let mut cu = CellUnion::from_cell_ids(c.result);
+         cu.normalize();
+         if self.min_level > 0 || self.level_mod.get() > 1 {
+             cu = cu.denormalize(self.min_level, self.level_mod);
+@@ -186,10 +186,13 @@
+     /// If `min_level > max_level`, in every build (upstream checks it with `ABSL_DCHECK`).
+     pub fn interior_covering(&self, region: &dyn Region) -> CellUnion {
+         self.check_levels();
++        if !region.may_contain_cells() {
++            return CellUnion::new();
++        }
+         let mut c = Coverer::new(self);
+         c.interior_covering = true;
+         c.covering_internal(region);
+-        let mut cu = c.result;
++        let mut cu = CellUnion::from_cell_ids(c.result);
+         cu.normalize();
+         if self.min_level > 0 || self.level_mod.get() > 1 {
+             cu = cu.denormalize(self.min_level, self.level_mod);
+@@ -207,7 +210,7 @@
+         let mut c = Coverer::new(self);
+         c.interior_covering = false;
+         c.covering_internal(region);
+-        let mut cu = c.result;
++        let mut cu = CellUnion::from_cell_ids(c.result);
+         cu.normalize();
+         cu
+     }
+@@ -225,11 +228,9 @@
+     /// If `min_level > max_level`, in every build (upstream checks it with `ABSL_DCHECK`).
+     pub fn fast_covering(&self, region: &dyn Region) -> CellUnion {
+         self.check_levels();
+-        let c = Coverer::new(self);
+-        let ids = region.cell_union_bound();
+-        let mut cu = CellUnion::from_cell_ids(ids);
+-        c.normalize_covering(&mut cu);
+-        cu
++        let mut ids = region.cell_union_bound();
++        self.canonicalize_covering(&mut ids);
++        CellUnion::from_verbatim(ids)
+     }
+ 
+     /// Returns a set of cells at the given level that cover `region`,
+@@ -517,7 +518,7 @@
+     level_mod: u8,
+     max_cells: usize,
+     interior_covering: bool,
+-    result: CellUnion,
++    result: Vec<CellId>,
+     pq: BinaryHeap<Candidate>,
+ }
+ 
+@@ -529,7 +530,7 @@
+             level_mod: rc.level_mod.get(),
+             max_cells: rc.max_cells.max(1),
+             interior_covering: false,
+-            result: CellUnion::from_cell_ids(vec![]),
++            result: Vec::new(),
+             pq: BinaryHeap::new(),
+         }
+     }
+@@ -618,13 +619,7 @@
+         };
+ 
+         if cand.terminal {
+-            self.result = CellUnion::from_cell_ids(
+-                self.result
+-                    .iter()
+-                    .copied()
+-                    .chain(std::iter::once(cand.cell.id()))
+-                    .collect(),
+-            );
++            self.result.push(cand.cell.id());
+             return;
+         }
+ 
+diff -ru core/src/s2/region.rs b/core/src/s2/region.rs
+--- a/core/src/s2/region.rs
++++ b/core/src/s2/region.rs
+@@ -63,6 +63,11 @@
+ 
+     /// Reports whether this region contains the given point.
+     fn contains_point(&self, p: &Point) -> bool;
++
++    /// Whether the region can contain a cell at all.
++    fn may_contain_cells(&self) -> bool {
++        true
++    }
+ }
+ 
+ // --- impl Region for Cap ---
+diff -ru core/src/s2/s2loop.rs b/core/src/s2/s2loop.rs
+--- a/core/src/s2/s2loop.rs
++++ b/core/src/s2/s2loop.rs
+@@ -167,14 +167,20 @@
+         // Full loop: single vertex at the south pole, origin is inside.
+         let v = Point::from_coords(0.0, 0.0, -1.0);
+         let bound = Rect::full();
+-        Loop {
++        let mut l = Loop {
+             vertices: vec![v],
+             origin_inside: true,
+             depth: 0,
+             bound,
+             subregion_bound: bound.expand_for_subregions(),
+             index: ShapeIndex::new(),
+-        }
++        };
++        l.index.add(Box::new(LoopShape {
++            vertices: l.vertices.clone(),
++            origin_inside: true,
++        }));
++        l.index.build();
++        l
+     }
+ 
+     /// Creates a loop from a cell's four vertices.
+@@ -1364,7 +1370,8 @@
+     }
+ 
+     fn num_chains(&self) -> usize {
+-        if self.num_edges() > 0 { 1 } else { 0 }
++        // The full loop is one chain with no edges, as upstream's.
++        usize::from(self.num_edges() > 0 || self.origin_inside)
+     }
+ 
+     fn chain(&self, _chain_id: usize) -> Chain {
+@@ -1451,46 +1458,8 @@
+         self.cap_bound().cell_union_bound()
+     }
+ 
+-    fn contains_cell(&self, cell: &Cell) -> bool {
+-        // A loop contains a cell if it contains all four vertices.
+-        CellVertex::ALL
+-            .into_iter()
+-            .all(|v| self.contains_point(&cell.vertex(v)))
+-    }
+-
+-    fn intersects_cell(&self, cell: &Cell) -> bool {
+-        // Quick rejection via bounding rect.
+-        if !self.bound.intersects(cell.rect_bound()) {
+-            return false;
+-        }
+-        // Check if any cell vertex is inside the loop.
+-        for &v in &CellVertex::ALL {
+-            if self.contains_point(&cell.vertex(v)) {
+-                return true;
+-            }
+-        }
+-        // Check if any loop vertex is inside the cell.
+-        for v in &self.vertices {
+-            if cell.contains_point(v) {
+-                return true;
+-            }
+-        }
+-        // Check edge crossings.
+-        let n = self.vertices.len();
+-        for &j in &CellVertex::ALL {
+-            let cell_a = cell.vertex(j);
+-            let cell_b = cell.vertex(j.next());
+-            let mut crosser = EdgeCrosser::new(cell_a, cell_b);
+-            for i in 0..n {
+-                let next = (i + 1) % n;
+-                if crosser.edge_or_vertex_crossing(self.vertices[i], self.vertices[next]) {
+-                    return true;
+-                }
+-            }
+-        }
+-        false
+-    }
+-
++    fn contains_cell(&self, cell: &Cell) -> bool { crate::s2::shape_index_region::ShapeIndexRegion::new(&self.index).contains_cell(cell) }
++    fn intersects_cell(&self, cell: &Cell) -> bool { crate::s2::shape_index_region::ShapeIndexRegion::new(&self.index).intersects_cell(cell) }
+     fn contains_point(&self, p: &Point) -> bool {
+         // Quick rejection via bounding rect.
+         if !self.bound.contains_point(*p) {
+diff -ru core/src/s2/shape_index_buffered_region.rs b/core/src/s2/shape_index_buffered_region.rs
+--- a/core/src/s2/shape_index_buffered_region.rs
++++ b/core/src/s2/shape_index_buffered_region.rs
+@@ -91,7 +91,7 @@
+ 
+     fn cell_union_bound(&self) -> Vec<CellId> {
+         let radians = self.radius.to_angle().radians();
+-        let max_level = i32::from(MIN_WIDTH.min_level(radians)) - 1;
++        let max_level = i32::from(MIN_WIDTH.max_level(radians)) - 1;
+         if max_level < 0 {
+             return Cap::full().cell_union_bound();
+         }
+diff -ru core/src/s2/shape_util.rs b/core/src/s2/shape_util.rs
+--- a/core/src/s2/shape_util.rs
++++ b/core/src/s2/shape_util.rs
+@@ -322,6 +322,16 @@
+     }
+ }
+ 
++fn seek_to(it: &mut ShapeIndexIterator<'_>, target: CellId) {
++    it.seek(target.range_min());
++    if (it.done() || it.cell_id().range_min() > target.range_max())
++        && it.prev()
++        && it.cell_id().range_max() < target
++    {
++        it.next();
++    }
++}
++
+ /// Seeks the iterator beyond the range of `target`.
+ fn seek_beyond(it: &mut ShapeIndexIterator<'_>, target: CellId) {
+     it.seek(target.range_max().next());
+@@ -355,9 +365,9 @@
+         let ai_range_min = ai.cell_id().range_min();
+ 
+         if ai_range_max < bi_range_min {
+-            ai.seek(bi.cell_id().range_min());
++            seek_to(&mut ai, bi.cell_id());
+         } else if bi_range_max < ai_range_min {
+-            bi.seek(ai.cell_id().range_min());
++            seek_to(&mut bi, ai.cell_id());
+         } else {
+             let ai_lsb = ai.cell_id().lsb();
+             let bi_lsb = bi.cell_id().lsb();

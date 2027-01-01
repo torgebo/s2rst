@@ -151,6 +151,7 @@ Internal (non-public):
 - `fn contains_cell(&self, cell: &Cell) -> bool`
 - `fn intersects_cell(&self, cell: &Cell) -> bool`
 - `fn contains_point(&self, p: &Point) -> bool`
+- `fn may_contain_cells(&self) -> bool` (provided: `true`; `false` for `Polyline` only)
 
 **Invariants (verified by generic properties):**
 - **Bounding cap contains contained points.** If `contains_point(p)` is `true`, then `cap_bound().contains_point(p)` is `true`. *Exception:* `Cell`, whose `contains_point` accepts a `(5/3)·ε` u-v margin outside the cell that its bounds do not cover, as upstream's (`UPSTREAM.md` U-017, spec 012); the law holds there for the cell's own points.
@@ -158,6 +159,9 @@ Internal (non-public):
 - **Cell-union cover covers the region.** Every cell in `cell_union_bound()` either intersects the region or is redundant; taken together, they cover every contained point. Stated generically (spec 011) as "some cell of the covering contains the point's leaf", which holds for the regions whose point test is by leaf (`PointRegion`, `CellUnion`) and for points inside a closed region; at a closed region's boundary only the closed form holds (some covering cell contains the point): a `Cell` contains its own vertices, whose leaves lie in a neighbour.
 - **Containment implies intersection.** `contains_cell(c) ⇒ intersects_cell(c)` for all cells `c`.
 - **Non-intersection implies non-containment.** If `!intersects_cell(c)`, then `!contains_cell(c)`. For a region whose cell test checks the vertices first (`Cap`, `Rect`), also `!contains_point(&v)` for every vertex `v` of `c`; this second part does not hold for `Cell`, whose `intersects_cell` compares ids while its closed region contains the shared vertices of a neighbour (as upstream's `S2Cell`; spec 008 T022), nor for `CellUnion`, whose cell test is by id and point test by leaf (the union of cell `14` contains a vertex of its neighbour `1c`, upstream too; spec 011 P-UREG-03). It holds for `PointRegion` on every case tested (a cell contains its own vertices: 80,000 of 80,000).
+- **A covering contains the region.** For any options, some cell of `RegionCoverer::covering(r)` contains each point that `r` contains (closed form; spec 017).
+- **An interior covering lies inside.** `r` contains the points of every cell of `RegionCoverer::interior_covering(r)`. Tested with `contains_point`, not with the `contains_cell` that the covering is made with; this is what a `contains_cell` that looks only at the four corners breaks (spec 017, F2).
+- **`may_contain_cells() == false` is a promise.** Then `contains_cell(c)` is `false` for every `c`, and an interior covering is empty without a search. `true` promises nothing (spec 017).
 - **Determinism.** All methods are pure functions of `(&self, inputs)`; repeated calls yield identical results.
 - **Debug is implemented** (from supertrait).
 
@@ -180,6 +184,19 @@ by composition); `Cell`'s bounding cap is not proven (P-CREG-01). Every invarian
 also has quickcheck instances (below). Upstream's `S2LatLngRect::GetCapBound` breaks the
 bounding-cap invariant near a rectangle's boundary; `Rect::cap_bound` widens it, a documented
 deviation (`UPSTREAM.md` U-016, spec 010 FR-019).
+
+**Instances.** Every law above has a quickcheck instance for each of the 12 types, on random regions
+of all sizes (`core/tests/trait_property_tests.rs`: `generators::for_each_region` makes the regions,
+the tests named `region_*_all_types` apply the laws). The one exception is the vertex part of
+non-intersection, which is no law for `Cell` and `CellUnion`, as said above. A `Loop`, a `Polygon` and
+a `ShapeIndexRegion` of the same shape also give the same cell tests
+(`region_loop_polygon_and_index_agree`).
+
+**A new `Region` type owes:**
+1. a region of its type in `generators::for_each_region`, which applies all the laws to it;
+2. if upstream has the type, a kind in the reference results: `tools/refgen-cpp/generate_covering.cc`
+   and `core/tests/cpp_covering_diff.rs` compare its bounds, cell tests and coverings with C++;
+3. a choice for `may_contain_cells`: `false` only if no cell can ever be inside.
 
 **Implementations (12):** `Cap`, `Rect`, `Cell`, `PointRegion`, `RegionIntersection`, `RegionUnion`, `Polyline`, `Loop`, `Polygon`, `CellUnion`, `ShapeIndexRegion<'_>`, `ShapeIndexBufferedRegion<'_>`.
 

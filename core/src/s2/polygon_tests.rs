@@ -641,3 +641,226 @@ fn boolean_ops_on_near_degenerate_slivers_uphold_invariants() {
         }
     }
 }
+
+// ─── Region: interior coverings and holes (spec 017, SC-003) ─────────────────────────────────────
+
+/// No cell of an interior covering meets a hole, however small the hole is. The corner test that
+/// `contains_cell` used to make missed a hole that lies inside a cell.
+#[test]
+fn interior_covering_avoids_a_small_hole() {
+    use crate::s1::Angle;
+    use crate::s2::region_coverer::RegionCoverer;
+    use crate::s2::testing::{make_regular_points, random_point, sample_point_from_cap};
+    use rand::rngs::StdRng;
+    use rand::{Rng, SeedableRng};
+
+    let mut rng = StdRng::seed_from_u64(17);
+    let mut with_cells = 0;
+    for case in 0..1000 {
+        let center = random_point(&mut rng);
+        let radius = 10.0_f64.powf(rng.gen_range(-4.0..-0.3));
+        let near = Cap::from_center_angle(center, Angle::from_radians(0.5 * radius));
+        let hole_center = sample_point_from_cap(&mut rng, &near);
+        let hole_radius = radius * 10.0_f64.powf(rng.gen_range(-4.0..-2.0));
+        let ring = |c, r, n| Loop::new(make_regular_points(c, Angle::from_radians(r), n));
+        let hole = ring(hole_center, hole_radius, 8);
+        let shell = ring(center, radius, rng.gen_range(8..40));
+        let polygon = Polygon::from_loops(vec![shell, hole.clone()]);
+        assert_eq!(polygon.num_loops(), 2);
+
+        let covering = RegionCoverer::new()
+            .max_cells(rng.gen_range(8..40))
+            .interior_covering(&polygon);
+        with_cells += usize::from(!covering.is_empty());
+        for &id in covering.cell_ids() {
+            let cell = Cell::from_cell_id(id);
+            assert!(!hole.intersects_cell(&cell), "case {case}: {id:?}");
+            assert!(!cell.contains_point(hole_center), "case {case}: {id:?}");
+        }
+    }
+    assert!(with_cells > 900, "only {with_cells} coverings have a cell");
+}
+
+// ─── Order of the loops (spec 017, FR-020) ───────────────────────────────────────────────────────
+
+/// Checks the law of the order: the parent of loop `k` is the nearest earlier loop whose depth is
+/// one less, and contains loop `k`; the loops from `k + 1` to `last_descendant(k)` are exactly
+/// those inside loop `k`.
+fn check_order(p: &Polygon) {
+    let inside = |i: usize, k: usize| {
+        let (outer, inner) = (p.loop_at(k), p.loop_at(i));
+        i != k && outer.contains_point(&inner.vertex(0)) && !inner.contains_point(&outer.vertex(0))
+    };
+    for k in 0..p.num_loops() {
+        let depth = p.loop_at(k).depth();
+        let around: Vec<usize> = (0..p.num_loops()).filter(|&i| inside(k, i)).collect();
+        assert_eq!(depth as usize, around.len(), "loop {k}");
+        match p.parent(k) {
+            None => assert_eq!(depth, 0, "loop {k}"),
+            Some(parent) => {
+                assert!(parent < k && around.contains(&parent), "loop {k}: {parent}");
+                assert_eq!(p.loop_at(parent).depth(), depth - 1, "loop {k}");
+                assert!((parent + 1..k).all(|i| p.loop_at(i).depth() >= depth));
+            }
+        }
+        let last = p.last_descendant(k);
+        for i in 0..p.num_loops() {
+            assert_eq!(k < i && i <= last, inside(i, k), "loops {i} and {k}");
+        }
+    }
+}
+
+fn square(lat: f64, lng: f64, half: f64) -> Loop {
+    Loop::new(vec![
+        p(lat - half, lng - half),
+        p(lat - half, lng + half),
+        p(lat + half, lng + half),
+        p(lat + half, lng - half),
+    ])
+}
+
+#[test]
+fn loops_are_in_depth_first_order() {
+    use rand::rngs::StdRng;
+    use rand::seq::SliceRandom;
+    use rand::{Rng, SeedableRng};
+
+    fn nest(rng: &mut StdRng, at: (f64, f64), half: f64, levels: u32, out: &mut Vec<Loop>) {
+        out.push(square(at.0, at.1, half));
+        if levels > 0 {
+            for side in [-0.45, 0.45].into_iter().take(rng.gen_range(0..3)) {
+                let at = (at.0 + side * half, at.1 + side * half);
+                let half = half * rng.gen_range(0.2..0.4);
+                nest(rng, at, half, levels - 1, out);
+            }
+        }
+    }
+
+    let mut rng = StdRng::seed_from_u64(17);
+    for _ in 0..500 {
+        let mut loops = Vec::new();
+        for i in 0..rng.gen_range(1..5) {
+            let (half, levels) = (rng.gen_range(2.0..7.0), rng.gen_range(0..4));
+            nest(
+                &mut rng,
+                (0.0, 20.0 * f64::from(i)),
+                half,
+                levels,
+                &mut loops,
+            );
+        }
+        let n = loops.len();
+        loops.extend((0..rng.gen_range(0..3)).map(|_| Loop::empty()));
+        loops.shuffle(&mut rng);
+        let polygon = Polygon::from_loops(loops);
+        assert_eq!(polygon.num_loops(), n);
+        check_order(&polygon);
+    }
+}
+
+/// `is_normalized` compares each loop with its parent, so with the wrong parent it missed a hole
+/// that shares two vertices with its shell.
+#[test]
+fn is_normalized_finds_the_parent_with_a_second_shell_present() {
+    let shell = square(0.0, 0.0, 5.0);
+    let mut vertices = shell.vertices()[..2].to_vec();
+    vertices.push(p(0.0, 0.0));
+    let hole = Loop::new(vertices);
+    for loops in [
+        vec![shell.clone(), square(0.0, 20.0, 5.0), hole.clone()],
+        vec![square(0.0, 20.0, 5.0), hole.clone(), shell.clone()],
+        vec![hole, shell, square(0.0, 20.0, 5.0)],
+    ] {
+        assert!(!Polygon::from_loops(loops).is_normalized());
+    }
+}
+
+/// Polygons with two shells and a hole in each, encoded by release 0.5.2 with both shells first. The
+/// lossless format keeps that order, and `from_loops` corrects it. Decoding the compressed format
+/// nests the loops again, which corrects it at once.
+#[test]
+fn polygons_encoded_in_the_old_order_decode_and_can_be_corrected() {
+    use crate::s2::encoding::S2Decode;
+
+    const LOSSLESS: &str = "\
+        010101040000000103000000e2337cca8fe9ef3f6c573c9b60c2aabf0ec9ef48c7cbaabfe2337cca\
+        8fe9ef3f6c573c9b60c2aa3f0ec9ef48c7cbaabf1de612edc5f4ef3f00000000000000000ec9ef48\
+        c7cbaa3f000000000001d739de9e50d8aabf16ec7bf3e9ceaa3fd7eb7bf3e9ceaabfd7eb7bf3e9ce\
+        aa3f0103000000a0f3e5f04f8fee3f4234fe36a7afd23f0ec9ef48c7cbaabff332d4fe706aed3fdf\
+        08a427f7f8d83f0ec9ef48c7cbaabfc72054836907ee3fb86a0e79fadbd53f0ec9ef48c7cbaa3f00\
+        0000000001d439de9e50d8aabf16ec7bf3e9ceaa3f0dc7770c3bfdd23f02c25689f5b0d93f010300\
+        0000b4825f3c81fdef3f27dcf7c958de91bf1edd892b0bdf91bfb4825f3c81fdef3f27dcf7c958de\
+        913f1edd892b0bdf91bf8aaff597c0feef3f00000000000000001edd892b0bdf913f000100000001\
+        9314e403f9df91bfb99d52a246df913f389d52a246df91bf389d52a246df913f01030000000e41cb\
+        2a8240ee3fa3fadcd54bd5d43f1edd892b0bdf91bf3afcf4ddb9deed3f3bd1b7319beed63f1edd89\
+        2b0bdf91bf69367f1dca10ee3f8cd0e7f7cde2d53f1edd892b0bdf913f0001000000019314e403f9\
+        df91bfb89d52a246df913fb41ac2e02339d53f5a6e0cb50c75d73f01d739de9e50d8aabf16ec7bf3\
+        e9ceaa3fd7eb7bf3e9ceaabf02c25689f5b0d93f";
+    const COMPRESSED: &str = "\
+        041e04041894a105ca0dc3f303948895a895a0d120b9cd97fdb5e4f361b3cd97fdb5e4f361000000\
+        0418d4915b5bd43af206c29adade97c0d70ab5caf29f9dc0f74e9fcaf29f9dc0f74e0000000418bf\
+        c57f0ff00cff0384888480d08ac40289c88ec0f09fcc0783c88ec0f09fcc07000001041842a1221e\
+        004cfb06befcccc3fdae900299f8cc96d5eab00793f8cc96d5eab007000001";
+    let decode = |hex: &str| {
+        let bytes: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex"))
+            .collect();
+        Polygon::decode(&mut bytes.as_slice()).expect("decode")
+    };
+    let depths = |p: &Polygon| p.loops().iter().map(Loop::depth).collect::<Vec<_>>();
+    let check_points = |polygon: &Polygon| {
+        for lng in [0.0, 20.0] {
+            assert!(polygon.contains_point(&p(-2.0, lng)));
+            assert!(!polygon.contains_point(&p(-0.5, lng)));
+        }
+    };
+
+    let old = decode(LOSSLESS);
+    assert_eq!(depths(&old), [0, 0, 1, 1]);
+    check_points(&old);
+    let new = Polygon::from_loops(old.loops().to_vec());
+    assert_eq!(depths(&new), [0, 1, 0, 1]);
+    check_order(&new);
+    check_points(&new);
+
+    let compressed = decode(COMPRESSED);
+    assert_eq!(depths(&compressed), [0, 1, 0, 1]);
+    check_order(&compressed);
+    check_points(&compressed);
+}
+
+/// The bound comes from the index, as upstream's (spec 017, F6). From the bounding cap, the empty
+/// polygon had four cells.
+#[test]
+fn cell_union_bound_of_the_special_polygons() {
+    assert!(Polygon::empty().cell_union_bound().is_empty());
+    let mut full = Polygon::full().cell_union_bound();
+    full.sort_unstable();
+    assert_eq!(full, Face::ALL.map(CellId::from_face));
+}
+
+/// The work of a covering does not grow with the vertices (spec 017, SC-004), as for a loop: see
+/// `s2loop_tests.rs`. Without its loops, the polygon has only its index.
+#[test]
+fn covering_work_does_not_grow_with_the_vertices() {
+    use crate::s2::region_coverer::RegionCoverer;
+    use crate::s2::testing::{
+        CountingShape, bulging_ring, check_work_does_not_grow, covering_work,
+    };
+
+    let work = [1_000, 100_000].map(|n| {
+        let mut polygon = Polygon::from_loops(vec![Loop::new(bulging_ring(n))]);
+        let coverer = RegionCoverer::new();
+        let expected = [
+            coverer.covering(&polygon),
+            coverer.interior_covering(&polygon),
+        ];
+        let shape = PolygonShape::from_polygon(&polygon);
+        let (index, edges_read) = CountingShape::index(Box::new(shape));
+        polygon.index = index;
+        polygon.loops.clear();
+        covering_work(&polygon, &edges_read, &expected)
+    });
+    check_work_does_not_grow(work[0], work[1]);
+}

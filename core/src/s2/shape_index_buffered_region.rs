@@ -91,7 +91,9 @@ impl Region for ShapeIndexBufferedRegion<'_> {
 
     fn cell_union_bound(&self) -> Vec<CellId> {
         let radians = self.radius.to_angle().radians();
-        let max_level = i32::from(MIN_WIDTH.min_level(radians)) - 1;
+        // The cells must be at least as wide as the radius, so that the neighbours of a vertex
+        // cover the buffer (upstream's `GetLevelForMinValue`).
+        let max_level = i32::from(MIN_WIDTH.max_level(radians)) - 1;
         if max_level < 0 {
             return Cap::full().cell_union_bound();
         }
@@ -144,6 +146,10 @@ impl Region for ShapeIndexBufferedRegion<'_> {
         query.is_distance_less(&target, self.radius_successor)
     }
 }
+
+#[cfg(test)]
+#[path = "shape_index_buffered_region_tests.rs"]
+mod shape_index_buffered_region_tests;
 
 #[cfg(test)]
 mod tests {

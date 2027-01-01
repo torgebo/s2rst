@@ -11,6 +11,9 @@
 //!
 //! `Polygon::from_oriented_loops` used to return the complement for some orders of the loops. The
 //! loops and vertices were right; only the area shows it.
+//!
+//! `Polygon` used to keep its loops in order of depth, where C++ puts each loop before those inside
+//! it. `parent` and `last_descendant` rely on that order.
 
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
@@ -21,18 +24,34 @@ use s2rst::s2::{CellId, Loop, Polygon};
 
 const VECTORS: &str = include_str!("data/cpp_polygon_ops_vectors.csv");
 
+/// The rows of one section of the file, which starts at the line `# name`.
+fn section(name: &str) -> impl Iterator<Item = &'static str> {
+    VECTORS
+        .lines()
+        .skip_while(move |l| l.strip_prefix("# ") != Some(name))
+        .skip(1)
+        .take_while(|l| !l.starts_with('#'))
+}
+
 /// Areas are sums over triangles, so they may differ in the last bits.
 const MAX_AREA_ERROR: f64 = 1e-14;
 
-fn parse_polygon(field: &str) -> Polygon {
-    let loops = field.split('/').map(|l| {
+fn parse_loops(field: &str) -> Vec<Loop> {
+    let parse = |l: &str| {
+        if l == "empty" {
+            return Loop::empty();
+        }
         let vertices = l.split(';').map(|id| {
             let id = u64::from_str_radix(id, 16).expect("a hex cell id");
             CellId(id).to_point()
         });
         Loop::new(vertices.collect())
-    });
-    Polygon::from_loops(loops.collect())
+    };
+    field.split('/').map(parse).collect()
+}
+
+fn parse_polygon(field: &str) -> Polygon {
+    Polygon::from_loops(parse_loops(field))
 }
 
 /// The number of distinct pairs of edges of `a` and `b` that cross or share a vertex.
@@ -75,7 +94,7 @@ fn difference(got: &Polygon, want: &str) -> Option<String> {
 fn check_rows(check: impl Fn(&mut Polygon, &mut Polygon, &[&str]) -> Vec<String>) {
     let mut rows = 0;
     let mut failures = Vec::new();
-    for line in VECTORS.lines().filter(|l| !l.starts_with('#')) {
+    for line in section("POLYGON_OPS") {
         rows += 1;
         let f: Vec<&str> = line.split(',').collect();
         assert_eq!(f.len(), 7, "row {rows}");
@@ -121,4 +140,76 @@ fn polygon_operations_match_cpp() {
             .filter_map(|((name, got), want)| Some(format!("{name} {}", difference(got, want)?)))
             .collect()
     });
+}
+
+/// The loops of `p` in the notation of the file, `position:depth:parent:last_descendant` each.
+fn nesting(p: &Polygon, loops: &[Loop]) -> String {
+    let vertices = |l: &Loop| {
+        l.vertices()
+            .iter()
+            .map(|&v| CellId::from_point(&v))
+            .collect()
+    };
+    let input: Vec<BTreeSet<CellId>> = loops.iter().map(vertices).collect();
+    let describe = |k: usize| {
+        let l = p.loop_at(k);
+        let of_k = vertices(l);
+        let position = input
+            .iter()
+            .position(|v| *v == of_k)
+            .expect("a loop of the input");
+        let parent = p.parent(k).map_or(-1, |i| i as i64);
+        format!("{position}:{}:{parent}:{}", l.depth(), p.last_descendant(k))
+    };
+    (0..p.num_loops())
+        .map(describe)
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
+#[test]
+fn polygon_nesting_matches_cpp() {
+    let mut rows = 0;
+    let mut failures = Vec::new();
+    for line in section("POLYGON_NESTING") {
+        rows += 1;
+        let f: Vec<&str> = line.split(',').collect();
+        let loops = parse_loops(f[0]);
+        let mut p = Polygon::from_loops(loops.clone());
+        let nested = nesting(&p, &loops);
+
+        // The loops of odd depth are the holes; `from_oriented_loops` takes them clockwise.
+        let mut oriented = loops.clone();
+        for loop_text in f[1].split(';') {
+            let n: Vec<usize> = loop_text
+                .split(':')
+                .take(2)
+                .map(|x| x.parse().expect("n"))
+                .collect();
+            if n[1] % 2 == 1 {
+                oriented[n[0]].invert();
+            }
+        }
+        let oriented = nesting(&Polygon::from_oriented_loops(oriented), &loops);
+        p.invert();
+        let inverted = nesting(&p, &loops);
+
+        let got = [
+            ("nested", nested),
+            ("oriented", oriented),
+            ("inverted", inverted),
+        ];
+        for ((name, got), want) in got.iter().zip(&f[1..]) {
+            if got != want {
+                failures.push(format!("row {rows}, {name}: {got}, C++ {want}"));
+            }
+        }
+    }
+    assert_eq!(rows, 400);
+    assert!(
+        failures.is_empty(),
+        "{} differences from C++, the first of them:\n{}",
+        failures.len(),
+        failures[..failures.len().min(10)].join("\n")
+    );
 }

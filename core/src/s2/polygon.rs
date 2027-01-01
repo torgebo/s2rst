@@ -15,7 +15,6 @@
 //! Corresponds to C++ `s2polygon.h`, Go `s2/polygon.go`.
 
 use crate::s1::Angle;
-use crate::s2::CellVertex;
 use crate::s2::boolean_operation::{self, OpType, S2BooleanOperation};
 use crate::s2::builder::polygon_layer::S2PolygonLayer;
 use crate::s2::builder::snap::{IdentitySnapFunction, SnapFunction};
@@ -26,6 +25,7 @@ use crate::s2::edge_crossings;
 use crate::s2::polyline::Polyline;
 use crate::s2::shape::{Chain, ChainPosition, Dimension, Edge, ReferencePoint, Shape};
 use crate::s2::shape_index::ShapeIndex;
+use crate::s2::shape_index_region::ShapeIndexRegion;
 use crate::s2::{Cap, Cell, CellId, Loop, Point, Rect, Region};
 use std::collections::BinaryHeap;
 
@@ -153,10 +153,7 @@ impl Polygon {
     /// Like [`from_loops`](Self::from_loops), but also returns the position in `loops` that each
     /// of the polygon's loops came from.
     fn from_loops_with_order(mut loops: Vec<Loop>) -> (Self, Vec<usize>) {
-        // Remove empty loops — they are not allowed in a Polygon.
-        let keep = |l: &Loop| !l.is_empty_loop() && l.num_vertices() > 0;
-        let mut order: Vec<usize> = (0..loops.len()).filter(|&i| keep(&loops[i])).collect();
-        loops.retain(keep);
+        let mut order = Self::remove_empty_loops(&mut loops);
 
         if loops.is_empty() {
             return (Self::empty(), order);
@@ -166,8 +163,6 @@ impl Polygon {
         if loops.len() == 1 {
             loops[0].set_depth(0);
         } else {
-            // Simple nesting: sort by area (largest first = outermost shell),
-            // then assign depths based on containment.
             let sorted = Self::init_nesting(&mut loops);
             order = sorted.into_iter().map(|i| order[i]).collect();
         }
@@ -218,8 +213,7 @@ impl Polygon {
     ///
     /// Corresponds to C++ `S2Polygon::InitOriented`.
     pub fn from_oriented_loops(mut loops: Vec<Loop>) -> Self {
-        // Remove empty loops.
-        loops.retain(|l| !l.is_empty_loop() && l.num_vertices() > 0);
+        Self::remove_empty_loops(&mut loops);
 
         if loops.is_empty() {
             return Self::empty();
@@ -311,12 +305,19 @@ impl Polygon {
         self.loops.len()
     }
 
-    /// Returns the loop at the given index.
+    /// Returns the loop at the given index, in the order of [`loops`](Self::loops).
     pub fn loop_at(&self, k: usize) -> &Loop {
         &self.loops[k]
     }
 
-    /// Returns all loops.
+    /// Returns all loops, in depth-first order: each loop is followed directly by the loops inside
+    /// it. Loops with the same parent keep the order they were given in, unless a loop between them
+    /// was given that contains some of them.
+    ///
+    /// A polygon encoded without loss by release 0.5.2 or earlier can have another order, which
+    /// decoding keeps: all shells, then all their holes, and so on. [`parent`](Self::parent) and
+    /// [`last_descendant`](Self::last_descendant) are wrong for such a polygon if it has more than
+    /// one shell. `Polygon::from_loops(p.loops().to_vec())` puts its loops in order.
     pub fn loops(&self) -> &[Loop] {
         &self.loops
     }
@@ -366,7 +367,9 @@ impl Polygon {
     }
 
     /// Returns the parent loop index for loop k, or None if k is a
-    /// top-level shell.
+    /// top-level shell. This is the innermost loop that contains loop k.
+    ///
+    /// Relies on the depth-first order of [`loops`](Self::loops).
     pub fn parent(&self, k: usize) -> Option<usize> {
         let depth = self.loops[k].depth();
         if depth == 0 {
@@ -376,8 +379,10 @@ impl Polygon {
         (0..k).rev().find(|&i| self.loops[i].depth() == depth - 1)
     }
 
-    /// Returns the index of the last descendant of loop k in the
-    /// pre-order traversal.
+    /// Returns the index of the last descendant of loop k: the loops from `k + 1` to it are
+    /// exactly those inside loop k. It is `k` if there are none.
+    ///
+    /// Relies on the depth-first order of [`loops`](Self::loops).
     pub fn last_descendant(&self, k: usize) -> usize {
         let depth = self.loops[k].depth();
         let mut j = k + 1;
@@ -1198,51 +1203,63 @@ impl Polygon {
 
     // ─── Private ────────────────────────────────────────────────────
 
-    /// Simple nesting assignment: assumes loops are non-overlapping and
-    /// properly nested. Assigns depth based on containment, and sorts the loops
-    /// by it. Returns the old position of each loop.
+    /// Removes the empty loops, which are not allowed in a polygon. The last loop takes the place
+    /// of each, as in upstream's `InitNested`. Returns the old position of each loop that is left.
+    fn remove_empty_loops(loops: &mut Vec<Loop>) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..loops.len()).collect();
+        let mut i = 0;
+        while i < loops.len() {
+            if loops[i].is_empty_loop() || loops[i].num_vertices() == 0 {
+                loops.swap_remove(i);
+                order.swap_remove(i);
+            } else {
+                i += 1;
+            }
+        }
+        order
+    }
+
+    /// Nests the loops, sets their depths, and sorts them in depth-first order: each loop is
+    /// followed by the loops inside it. Returns the old position of each loop.
+    ///
+    /// Corresponds to C++ `S2Polygon::InsertLoop` and `InitLoops`.
     fn init_nesting(loops: &mut [Loop]) -> Vec<usize> {
         let n = loops.len();
-        let depths = Self::compute_nesting_depths(loops);
-
-        for i in 0..n {
-            loops[i].set_depth(depths[i]);
+        // The loops directly inside each loop; `children[n]` are the outermost loops.
+        let mut children: Vec<Vec<usize>> = vec![Vec::new(); n + 1];
+        for new in 0..n {
+            // Find the most nested loop that contains the new one.
+            let mut parent = n;
+            while let Some(&c) = children[parent]
+                .iter()
+                .find(|&&c| Self::loop_contains_nested(&loops[c], &loops[new]))
+            {
+                parent = c;
+            }
+            // Some of that loop's children may be inside the new one.
+            let (inside, mut rest): (Vec<_>, Vec<_>) = std::mem::take(&mut children[parent])
+                .into_iter()
+                .partition(|&c| Self::loop_contains_nested(&loops[new], &loops[c]));
+            children[new] = inside;
+            rest.push(new);
+            children[parent] = rest;
         }
 
-        // Sort by depth for pre-order traversal.
-        let mut indices: Vec<usize> = (0..n).collect();
-        indices.sort_by_key(|&i| depths[i]);
-        let sorted_loops: Vec<Loop> = indices
+        let mut order = Vec::with_capacity(n);
+        let mut stack: Vec<(usize, i32)> = children[n].iter().rev().map(|&c| (c, 0)).collect();
+        while let Some((i, depth)) = stack.pop() {
+            loops[i].set_depth(depth);
+            order.push(i);
+            stack.extend(children[i].iter().rev().map(|&c| (c, depth + 1)));
+        }
+        let sorted: Vec<Loop> = order
             .iter()
             .map(|&i| std::mem::take(&mut loops[i]))
             .collect();
-        for (i, l) in sorted_loops.into_iter().enumerate() {
-            loops[i] = l;
+        for (slot, l) in loops.iter_mut().zip(sorted) {
+            *slot = l;
         }
-        indices
-    }
-
-    /// Computes nesting depths for each loop. For each loop i, the depth
-    /// is the number of other loops that contain it.
-    ///
-    /// Uses Go's `ContainsNested` approach: when loops share vertices,
-    /// finds a non-shared vertex for the containment test to avoid
-    /// unreliable results from the vertex containment rule.
-    fn compute_nesting_depths(loops: &[Loop]) -> Vec<i32> {
-        let n = loops.len();
-        let mut depths = vec![0i32; n];
-
-        for i in 0..n {
-            if loops[i].num_vertices() == 0 {
-                continue;
-            }
-            for j in 0..n {
-                if i != j && Self::loop_contains_nested(&loops[j], &loops[i]) {
-                    depths[i] += 1;
-                }
-            }
-        }
-        depths
+        order
     }
 
     /// Reports whether loop `a` contains loop `b`, assuming their
@@ -1527,52 +1544,15 @@ impl Region for Polygon {
     }
 
     fn cell_union_bound(&self) -> Vec<CellId> {
-        self.cap_bound().cell_union_bound()
+        ShapeIndexRegion::new(&self.index).cell_union_bound()
     }
 
     fn contains_cell(&self, cell: &Cell) -> bool {
-        CellVertex::ALL
-            .into_iter()
-            .all(|v| self.contains_point(&cell.vertex(v)))
+        ShapeIndexRegion::new(&self.index).contains_cell(cell)
     }
 
     fn intersects_cell(&self, cell: &Cell) -> bool {
-        if !self.bound.intersects(cell.rect_bound()) {
-            return false;
-        }
-        // Check if any cell vertex is inside the polygon.
-        for &v in &CellVertex::ALL {
-            if self.contains_point(&cell.vertex(v)) {
-                return true;
-            }
-        }
-        // Check if any polygon vertex is inside the cell.
-        for l in &self.loops {
-            for i in 0..l.num_vertices() {
-                if cell.contains_point(&l.vertex(i)) {
-                    return true;
-                }
-            }
-        }
-        // Check if any polygon edge crosses any cell edge.
-        let cell_vertices: [Point; 4] = CellVertex::ALL.map(|v| cell.vertex(v));
-        for l in &self.loops {
-            for i in 0..l.num_vertices() {
-                let a = l.vertex(i);
-                let b = l.vertex(i + 1);
-                for j in 0..4 {
-                    if edge_crossings::edge_or_vertex_crossing(
-                        a,
-                        b,
-                        cell_vertices[j],
-                        cell_vertices[(j + 1) % 4],
-                    ) {
-                        return true;
-                    }
-                }
-            }
-        }
-        false
+        ShapeIndexRegion::new(&self.index).intersects_cell(cell)
     }
 
     fn contains_point(&self, p: &Point) -> bool {
