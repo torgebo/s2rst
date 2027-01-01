@@ -552,6 +552,11 @@ while IFS=$'\t' read -r h st cov t; do
         grep -iE -m 2 "$oom_pattern" "$log_dir/rerun.log" || true
         grep -vE '^(Unwinding|Not unwinding|aborting|Check [0-9]+:|\s+- )' \
             "$log_dir/rerun.log" | grep -E 'VERIFICATION|failed|error|Error' | tail -n 4
+        if [ "$st" = ERROR ] && grep -q '^VERIFICATION:- SUCCESSFUL' "$log_dir/rerun.log"; then
+            echo "run-verify: $h succeeds when run alone. In the main run it most likely ran out of" \
+                 "memory, close to the ceiling of $(( ceiling_kib / 1024 )) MiB (KI-009): raise" \
+                 "VERIFY_MEM_PER_HARNESS for it"
+        fi
     fi
 done < "$results"
 

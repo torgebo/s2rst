@@ -220,11 +220,15 @@ verify-union: verify-kani-check ## Run the CellUnion proofs only (spec 002)
 # harness time plus about 5 s of Kani set-up per harness.
 DECODING_HARNESSES = $(if $(filter vectors,$(P)),--harness cd_fw:: --harness cd_uv::,$(if $(filter links,$(P)),--harness cd_agree:: --harness cd_sv::,$(if $(filter codecs,$(P)),--harness cd_cv:: --harness cd_pv:: --harness cd_crash:: --harness cd_fx::p_fx_06 --harness cd_fx::p_fx_07 --harness cd_fx::p_fx_09,$(if $(filter fixed,$(P)),--harness cd_fx::p_fx_01 --harness cd_fx::p_fx_02 --harness cd_fx::p_fx_03 --harness cd_fx::p_fx_04 --harness cd_fx::p_fx_05 --harness cd_fx::p_fx_08 --harness cd_fx::p_fx_1,--harness cd_))))
 
+# P=links, and the whole suite, get 5G per harness: `cd_sv::p_sv_03__n2` peaks at 3.9 GB of address
+# space, so at the default 4G it ran out of memory on CI now and then (KI-009, 2027-01-01).
+DECODING_ENV = $(if $(filter-out links,$(P)),,VERIFY_MEM_PER_HARNESS=$${VERIFY_MEM_PER_HARNESS:-5G})
+
 .PHONY: verify-decoding
 verify-decoding: verify-kani-check ## Run the decoding-layer proofs only (spec 003) [P=<vectors|links|codecs|fixed>]
 	cd verify && cargo test
 	cd verify/deductive && cargo test
-	cd verify && ./run-verify.sh $(DECODING_HARNESSES)
+	cd verify && $(DECODING_ENV) ./run-verify.sh $(DECODING_HARNESSES)
 
 # The value types: P=cell runs the Cell harnesses (cl_*), P=interval the s1::Interval ones
 # (iv_*) (spec 004); P=real the r1::Interval ones (ri_*), P=rect the s2::Rect ones (rl_*)

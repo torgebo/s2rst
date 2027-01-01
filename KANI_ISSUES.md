@@ -234,7 +234,13 @@ fn sqrt_deterministic() {
 - **Observed** (from the record): when the memory limit kills CBMC, terse output reports
   `VERIFICATION:- FAILED` with "0 of N failed", as for a real failure without a failing check.
 - **Expected:** a verdict that says the run did not finish.
-- **Workaround:** `verify/run-verify.sh` re-runs such a harness alone and reports `OOM`.
+- **Close to the limit** (2027-01-01, CI): the re-run can succeed, and the harness is then reported as
+  `ERROR`. `cd_sv::p_sv_03__n2` peaks at 3,881 MiB of address space and failed once at the 4,096 MiB
+  ceiling after five passing runs. At 3,800 MiB it always fails, with the same output ("0 of 2844
+  failed (129 unreachable)"); CBMC itself says "Solver ran out of memory during propositional
+  reduction" and exits with 6, which the terse output leaves out.
+- **Workaround:** `verify/run-verify.sh` re-runs such a harness alone and reports `OOM`, or says that it
+  succeeds alone. `make verify-decoding P=links` has a ceiling of 5 GiB.
 - **Records:** `verify/EVALUATION.md` ("Kani issues met").
 
 ## KI-010: the driver keeps memory for every harness it has run
