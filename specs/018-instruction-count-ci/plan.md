@@ -40,7 +40,7 @@ the two versions never share a build folder (R3).
 **Scale/Scope**: 47 benchmark files, 384 benchmarks; 1 tool and its tests, 1 workflow, 4 new Makefile targets
 and 1 corrected, 2 documents.
 
-The variation on GitHub's machines was confirmed by the first run there: 0.23 % at most (R1).
+The variation on GitHub's machines was confirmed by the first runs there: 0.32 % at most (R1).
 
 ## Constitution Check
 

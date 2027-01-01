@@ -30,11 +30,18 @@ change, among them all coverings of loops and polygons (SC-001).
 benchmark; the smallest of several runs, which costs time and is not needed at 3 %; 1 %, which spec 017
 would have failed four times for changes nobody made on purpose.
 
-**On GitHub's machines** (run 53165505395, this branch before its commits were squashed, against `bd8ad47`, the same library in both): 384
-benchmarks compared, 324 equal, 4 differ by more than 0.1 %, the largest difference 0.23 %
-(`shape_tracker::polyline_point_tracking`, 31,900 and 31,828 instructions). That is one run, on four machines
-with different processors. Base and change are measured on the same machine, so only the variation within one
-machine counts. The limit of 3 % stands.
+**On GitHub's machines**, five runs in which both versions have the same library:
+
+| Run | Compared | Equal, of 384 | Over 0.1 % | Largest difference |
+|-----|----------|---------------|------------|--------------------|
+| 53165505395 | `bd8ad47` and the branch, before its commits were squashed | 324 | 4 | 0.23 % (`shape_tracker::polyline_point_tracking`) |
+| 53172898150 | `bd8ad47` and the branch, one commit (`733a120`) | 326 | 7 | 0.24 % (`value_lexicon::add_int64_10k`) |
+| 53179340772 | `bd8ad47` and `master` after the merge (`49d4b4d`) | 329 | 3 | 0.30 % (`boolean_operation::intersection_two_squares`) |
+| 53184732884 | `49d4b4d` and itself, started by hand | 328 | 5 | 0.30 % (`shape_tracker::polyline_point_tracking`) |
+| 53191242639 | `49d4b4d` and itself, started by hand | 331 | 3 | 0.32 % (`value_lexicon::add_pairs_10k`) |
+
+Base and change are measured on the same machine, so only the variation within one machine counts. The limit of
+3 % stands: it is nine times the largest difference.
 
 ## R2. Compare with what?
 
@@ -115,11 +122,19 @@ time would save about a minute and need a list to maintain.
 **Alternative considered**: keeping the base's build between runs. Every merge to `master` makes a new base,
 so it would rarely help.
 
-**Measured on GitHub** (the run named in R1, with the runner from the cache): 8 min 0 s from the start of the
-workflow to its result. The four parts took 2 min 46 s, 3 min 12 s, 3 min 54 s and 7 min 32 s, the report 22 s.
+**Measured on GitHub**, in the five runs of R1. The time is from the start of the workflow to its result. The
+third, the first on `master`, built the runner in every part, 71 s in the one looked at: `master` does not see
+a pull request's cache. The others had it from the cache.
 
-**Waiting for a machine** is not in that figure: the parts started within 11 s. In the run before it, jobs of
-other workflows waited up to 6 min 40 s. With such a wait the result would take about 15 minutes.
+| Run | Result after | The four parts ran | Longest wait of a part for a machine |
+|-----|--------------|--------------------|--------------------------------------|
+| 53165505395 | 8 min 0 s | 2 min 46 s to 7 min 32 s | 11 s |
+| 53172898150 | 4 min 54 s | 3 min 26 s to 3 min 42 s | 3 s |
+| 53179340772 | 11 min 6 s | 3 min 59 s to 5 min 26 s | 5 min 26 s |
+| 53184732884 | 5 min 22 s | 3 min 43 s to 4 min 51 s | 4 s |
+| 53191242639 | 5 min 12 s | 2 min 33 s to 4 min 42 s | 3 s |
+
+A wait as long as in the third run, together with a part as slow as in the first, would take about 13 minutes.
 
 **The other checks** do the same work in the same time (`test`: 259 s for all its jobs, 228 to 257 s on four
 earlier pull requests). But 20 jobs ran at once, which seems to be the account's limit, and four of them were
@@ -217,6 +232,7 @@ any change in its own work. `CONTRIBUTING.md` says so. Such an increase can be a
 | SC-004 | The branch, all files | "384 benchmarks compared" | |
 | (T018 d) | A changed comment in the library | Passes, nothing listed | 52 s |
 | SC-006 | The old covering code on the branch, all files: four parts and a report, and the one command | The same 9 names | 542 s and 227 s |
+| SC-006 | The old covering code on `master`, on GitHub: pull request 20, run 53196539562 | Fails: 384 compared, the same 9 names. The smallest is 3.24 % over (`bench_covering_loop_256_vertices`; 3.23 % on this computer). The checks `test` and `coverage` fail too, in five tests | 5 min 20 s |
 | SC-008 | The same with one `Bench-Accept` line, 2 files | 1 accepted, with its reason; the other 8 still fail | 45 s |
 
 The four parts ran one after the other, with builds, so their time says nothing about SC-005.
@@ -239,10 +255,11 @@ library. It is corrected on `master` by a change of its own (`fdf7ce8`), since t
 | FR-007 to FR-008b | Tests `Accepting`; the accepted increase above. Squashed and merged messages by test only |
 | FR-009 | Tests `Report`; the summary file written by the four parts' report. **The page on GitHub is open** |
 | FR-010 | CI calls `make bench-measure` and `make bench-report`, which use the same code as `make bench-compare` |
-| FR-012 | Artifact `instruction-counts`, 90 days. **The download is open** |
+| FR-012 | Artifact `instruction-counts`, 90 days. Downloaded from all five runs of R1; kept until 2027-04-01 |
 | FR-013 | `contents: read`, no secret in the file |
 | FR-014 | `make -n test` names no benchmark; the workflow is a file of its own |
 | FR-015 | Principle V (1.3.0), `CONTRIBUTING.md` |
 
-SC-005: the result came after 8 minutes. Its second half, that the existing checks take no longer, holds for
-their work but not for their waiting (R5). Open until T035 and T036: SC-007 and the download by hand.
+SC-005: the results came after 5 to 11 minutes. Its second half, that the existing checks take no longer, holds for
+their work but not for their waiting (R5). SC-006 is confirmed on GitHub (R11). Open: SC-007 and the pull request with only
+documents (T036).

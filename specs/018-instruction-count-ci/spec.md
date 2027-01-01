@@ -4,7 +4,7 @@
 
 **Created**: 2027-01-01
 
-**Status**: Implemented; the first run on GitHub passed; SC-007 is open, and SC-005 holds except for waiting times (research R5)
+**Status**: Implemented; the first runs on GitHub passed; SC-007 is open, and SC-005 holds except for waiting times (research R5)
 
 **Input**: User description: "Add the instruction count performance jobs to CI"
 
@@ -234,7 +234,7 @@ compare them.
   those three.
 - **The limit of 3 %** is almost four times the largest difference seen between identical versions (0.77 %, in
   twelve comparisons of all benchmarks), and above the largest increase of spec 017 (1.75 %). The first
-  figure comes from one computer. The first run on CI's own machines confirmed it: 0.23 % at most.
+  figure comes from one computer. The first run on CI's own machines confirmed it: 0.32 % at most in five runs.
 - **The minimum of 10 instructions** lets a benchmark of 8 instructions grow to 18 without failing. Such a
   change is still listed (FR-005).
 - **CI time costs nothing but waiting**: the repository is public. The 15 minutes of SC-005 are an estimate:
