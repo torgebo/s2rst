@@ -46,6 +46,7 @@ Useful narrower targets while iterating:
 | `make deny`         | Audit dependencies with `cargo-deny`.                    |
 | `make -C python test` | The full Python suite (see below).                     |
 | `make -C wasm test` | The wasm-bindgen tests in Node (`wasm-pack test --node`).|
+| `make bench-compare` | Compare instruction counts with `master` (see below).   |
 
 The Python and wasm targets need extra tooling
 ([`uv`](https://docs.astral.sh/uv/) / [maturin](https://www.maturin.rs/) for
@@ -55,8 +56,45 @@ for wasm). If you only touch the core crate, `make test-core` plus
 `make test` is what gates a PR.
 
 The benchmark targets (`bench-iai`, `bench-wall`, `pgo`, …) are for performance
-work and are **not** part of `make test`; don't run them as part of a normal
-change.
+work and are **not** part of `make test`. You don't need to run them for a normal
+change: CI checks the instruction counts for you.
+
+### Instruction counts
+
+The CI check `instruction counts` runs the benchmarks of `core/benches/` on your
+change and on the version it is based on. It fails if a benchmark takes more than
+3 % **and** more than 10 instructions more than before, or if one does not run.
+The report is on the check's summary page. It runs only for changes that can
+affect the counts.
+
+To get the same verdict locally, uncommitted edits included:
+
+```sh
+make bench-compare                                        # all benchmarks, against origin/master
+make bench-compare BASE=v0.6.0 FILES="region_coverer cap" # two files, against another version
+```
+
+This needs Valgrind and Python 3.10 or later. All files take several minutes; name
+the ones you are interested in with `FILES`.
+
+**If an increase is intended**, for example because giving upstream's answer takes
+more work, say so in a commit message of the change. The failed check prints the
+line to copy; replace `<reason>` with yours:
+
+```text
+Bench-Accept: latlng_rect_bounder::add_latlng_as_latlng_1000 upstream's square root, 6 instructions more per point
+```
+
+The line can name one benchmark, a function with all its inputs
+(`file::function`) or a whole benchmark file, and has to be on one line. **Keep it
+when commits are squashed**: the check on `master` looks for it again. An empty
+commit that only has the line works too (`git commit --allow-empty`).
+
+Counts also contain the copying of lists that grow, and whether a list has to be
+copied depends on where it lies in memory. A change in what is allocated can
+therefore move a benchmark with large lists by a few percent, up or down, without
+any change in the library's own work. If that is all it is, accept it with that
+reason.
 
 ## Tests
 
