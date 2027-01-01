@@ -549,4 +549,29 @@ mod tests {
             assert_eq!(back, ef, "roundtrip failed for {v}");
         }
     }
+
+    /// `num-bigint` decides how the mantissa is serialised, so an upgrade of it could make stored
+    /// values unreadable.
+    #[cfg(feature = "serde")]
+    #[test]
+    fn test_serde_form_is_stable() {
+        let pi = ExactFloat::from(std::f64::consts::PI);
+        let cases = [
+            (ExactFloat::from(0.0), r#"{"mantissa":[0,[]],"exp":0}"#),
+            (ExactFloat::from(-1.0), r#"{"mantissa":[-1,[1]],"exp":0}"#),
+            (
+                pi.clone(),
+                r#"{"mantissa":[1,[1787332003,205887]],"exp":-48}"#,
+            ),
+            // More than one 64-bit digit.
+            (
+                pi.mul(&pi).mul(&pi).neg(),
+                r#"{"mantissa":[-1,[2182962171,369129514,414781623,1496882555,2032027]],"exp":-144}"#,
+            ),
+        ];
+        for (value, json) in cases {
+            assert_eq!(serde_json::to_string(&value).unwrap(), json);
+            assert_eq!(serde_json::from_str::<ExactFloat>(json).unwrap(), value);
+        }
+    }
 }

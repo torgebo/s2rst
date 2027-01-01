@@ -15,6 +15,9 @@
 #                          runtime; the stub omits `@final`/`@disjoint_base`.
 #   * <Class>.__init__    \ PyO3 exposes construction via `__new__`; the stub
 #   * <Class>.__new__     / documents it as `__init__` (more readable).
+#   * <Class>.__r<op>__  — CPython adds the reflected operator of every `__<op>__`
+#                          slot. It always returns `NotImplemented`, so the stub
+#                          must not offer it. (Reported since mypy 2.)
 #   * __all__            — the runtime module defines `__all__`; the stub omits it.
 #
 # Follow-up (optional): adding `@final` to each stub class and declaring
@@ -194,3 +197,20 @@ s2rst._core.Vector.__init__
 s2rst._core.Vector.__new__
 s2rst._core.VertexModel
 s2rst._core.__all__
+# Reflected operators that always return `NotImplemented`.
+s2rst._core.Angle.__radd__
+s2rst._core.Angle.__rsub__
+s2rst._core.Angle.__rtruediv__
+s2rst._core.ChordAngle.__radd__
+s2rst._core.ChordAngle.__rsub__
+s2rst._core.LatLng.__radd__
+s2rst._core.LatLng.__rsub__
+s2rst._core.Matrix3x3.__rmatmul__
+s2rst._core.R2Point.__radd__
+s2rst._core.R2Point.__rsub__
+s2rst._core.R2Point.__rtruediv__
+s2rst._core.S2Point.__radd__
+s2rst._core.S2Point.__rsub__
+s2rst._core.Vector.__radd__
+s2rst._core.Vector.__rsub__
+s2rst._core.Vector.__rtruediv__

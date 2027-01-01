@@ -1253,7 +1253,7 @@ mod tests {
     use crate::s2::testing::{
         check_distance_results, frame_at, random_point, sample_point_from_cap,
     };
-    use rand::Rng;
+    use rand::RngExt;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
 
@@ -1360,7 +1360,7 @@ mod tests {
     fn log_uniform(rng: &mut StdRng, lo: f64, hi: f64) -> f64 {
         let log_lo = lo.ln();
         let log_hi = hi.ln();
-        (rng.r#gen::<f64>() * (log_hi - log_lo) + log_lo).exp()
+        (rng.random::<f64>() * (log_hi - log_lo) + log_lo).exp()
     }
 
     fn test_with_index_factory(
@@ -1372,7 +1372,7 @@ mod tests {
         use crate::s2::Rect;
         use crate::s2::cell_id::CellId;
         use crate::s2::shape_index::ShapeIndex;
-        use rand::Rng as _;
+        use rand::RngExt as _;
 
         let mut rng = StdRng::seed_from_u64(42);
         let mut index_caps = Vec::new();
@@ -1387,7 +1387,7 @@ mod tests {
         }
 
         for _ in 0..num_queries {
-            let i_index = rng.r#gen::<usize>() % num_indexes;
+            let i_index = rng.random_range(0..num_indexes);
             let index_cap = &index_caps[i_index];
             let query_radius = 2.0 * index_cap.angle_radius().radians();
             let query_cap =
@@ -1395,16 +1395,16 @@ mod tests {
 
             let mut opts = Options::default();
             // 80% of the time, limit results.
-            if rng.r#gen::<f64>() < 0.8 {
-                opts.max_results = rng.gen_range(1..=10);
+            if rng.random::<f64>() < 0.8 {
+                opts.max_results = rng.random_range(1..=10);
             }
             // 2/3 of the time, limit distance.
-            if rng.r#gen::<f64>() < 2.0 / 3.0 {
+            if rng.random::<f64>() < 2.0 / 3.0 {
                 opts.max_distance =
-                    ChordAngle::from_angle(Angle::from_radians(rng.r#gen::<f64>() * query_radius));
+                    ChordAngle::from_angle(Angle::from_radians(rng.random::<f64>() * query_radius));
             }
             // 50% of the time, add max_error.
-            if rng.r#gen::<f64>() < 0.5 {
+            if rng.random::<f64>() < 0.5 {
                 opts.max_error = ChordAngle::from_angle(Angle::from_radians(
                     log_uniform(&mut rng, 1e-4, 1.0) * query_radius,
                 ));
@@ -1414,19 +1414,19 @@ mod tests {
 
             // 20% of the time, apply a region filter.
             let sample_point = sample_point_from_cap(&mut rng, &query_cap);
-            let lat_size = rng.r#gen::<f64>() * TEST_CAP_RADIUS.radians();
-            let lng_size = rng.r#gen::<f64>() * TEST_CAP_RADIUS.radians();
+            let lat_size = rng.random::<f64>() * TEST_CAP_RADIUS.radians();
+            let lng_size = rng.random::<f64>() * TEST_CAP_RADIUS.radians();
             let filter_rect = Rect::from_center_size(
                 LatLng::from_point(sample_point),
                 LatLng::new(Angle::from_radians(lat_size), Angle::from_radians(lng_size)),
             );
-            let region: Option<&dyn Region> = if rng.r#gen::<f64>() < 0.2 {
+            let region: Option<&dyn Region> = if rng.random::<f64>() < 0.2 {
                 Some(&filter_rect)
             } else {
                 None
             };
 
-            let target_type: u32 = rng.gen_range(0..4);
+            let target_type: u32 = rng.random_range(0..4);
             match target_type {
                 0 => {
                     let p = sample_point_from_cap(&mut rng, &query_cap);
@@ -1447,7 +1447,7 @@ mod tests {
                     let a = sample_point_from_cap(&mut rng, &query_cap);
                     let min_level = crate::s2::metric::MAX_DIAG.min_level(query_radius);
                     let level = Level::new(
-                        rng.gen_range(min_level.as_u8()..=crate::s2::coords::MAX_CELL_LEVEL),
+                        rng.random_range(min_level.as_u8()..=crate::s2::coords::MAX_CELL_LEVEL),
                     );
                     let cell = Cell::from(CellId::from_point(&a).parent_at_level(level));
                     let mut target = CellTarget::new(cell);
@@ -1464,7 +1464,7 @@ mod tests {
                     );
                     target_index.build();
                     let mut target = ShapeIndexTarget::new(&target_index);
-                    target.include_interiors = rng.r#gen::<bool>();
+                    target.include_interiors = rng.random::<bool>();
                     test_find_closest_points(&mut target, &mut query, region);
                 }
             }
@@ -1492,7 +1492,7 @@ mod tests {
     ) {
         use crate::r3::matrix::Matrix3x3;
         use crate::s2::fractal::S2Fractal;
-        let mut fractal = S2Fractal::new(rng.r#gen::<u64>());
+        let mut fractal = S2Fractal::new(rng.random::<u64>());
         fractal.level_for_approx_max_edges(num_points as i32);
         fractal.set_fractal_dimension(1.5);
         let (x, y, z) = frame_at(rng, cap.center());

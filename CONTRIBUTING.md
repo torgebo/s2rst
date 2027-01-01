@@ -134,7 +134,7 @@ variable-length codecs (see
 [`verify/PROPERTIES_BY_KIND.md`](verify/PROPERTIES_BY_KIND.md)). They need their own toolchains and are not part of
 `make test`; CI runs them when the verified code changes. Before changing a decoder or an
 encoder in `core/src/s2/`, run `make verify-decoding` (Kani 0.68.0) and, for the
-variable-length codecs, `make verify-deductive` (Verus 0.2026.09.20.aef82ed). A change to a
+variable-length codecs, `make verify-deductive` (Verus 0.2026.12.27.fb52791). A change to a
 function that `verify/deductive/mirrors.toml` lists fails the drift guard until its restated
 copy in `verify/deductive/src/` has been reviewed against it (and updated and re-proved if
 the behaviour changed); then record the new fingerprint with `make verify-deductive-bless`.

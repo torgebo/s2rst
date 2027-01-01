@@ -224,7 +224,7 @@ Everything above applies, plus:
   `core/tests/data/cpp_coding_vectors.csv` (P-PAR-01). Its float operations, inside
   `cap_valid` and `rect_valid`, are trusted to be the ones the library performs, in the same
   order (research R18).
-- **The Verus track:** Verus 0.2026.09.20.aef82ed with its Z3 4.16.0 and Rust 1.98.1, and
+- **The Verus track:** Verus 0.2026.12.27.fb52791 with its Z3 4.16.0 and Rust 1.100.1, and
   vstd's specifications of the standard library (`Vec`, slices, `u64::leading_zeros`,
   `trailing_zeros`, `wrapping_add`). The proofs hold for the restated copies in
   `deductive/src/`. Their link to the library is the bounded agreement (`src/cd_agree.rs`)

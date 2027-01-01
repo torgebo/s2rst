@@ -9,7 +9,7 @@ use crate::s1::Angle;
 use crate::s2::lax_polyline::LaxPolyline;
 use crate::s2::testing::{random_point, sample_point_from_cap};
 use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 
 /// No point of the region is outside its cell bound. The bound used cells narrower than the radius,
 /// so that the neighbours of a vertex did not reach the far side of the buffer.
@@ -21,16 +21,16 @@ fn cell_union_bound_contains_the_buffer() {
     for case in 0..2000 {
         let near = cap(
             random_point(&mut rng),
-            10.0_f64.powf(rng.gen_range(-9.0..0.0)),
+            10.0_f64.powf(rng.random_range(-9.0..0.0)),
         );
-        let vertices: Vec<Point> = (0..rng.gen_range(1..5))
+        let vertices: Vec<Point> = (0..rng.random_range(1..5))
             .map(|_| sample_point_from_cap(&mut rng, &near))
             .collect();
         let radius = match case % 20 {
             0 => 0.0,
             1 => std::f64::consts::PI,
-            2 => rng.gen_range(1.0..3.2),
-            _ => 10.0_f64.powf(rng.gen_range(-9.0..0.0)),
+            2 => rng.random_range(1.0..3.2),
+            _ => 10.0_f64.powf(rng.random_range(-9.0..0.0)),
         };
         let mut index = ShapeIndex::new();
         if vertices.len() == 1 {

@@ -1976,7 +1976,7 @@ mod tests {
     use crate::s2::metric;
     use crate::s2::point_vector::PointVector;
     use crate::s2::testing::{frame_at, random_point, sample_point_from_cap};
-    use rand::Rng;
+    use rand::RngExt;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
     use std::collections::HashSet;
@@ -2011,7 +2011,7 @@ mod tests {
     struct FractalLoopFactory;
     impl ShapeIndexFactory for FractalLoopFactory {
         fn add_edges(&self, cap: &Cap, num_edges: usize, index: &mut ShapeIndex, rng: &mut StdRng) {
-            let seed = rng.r#gen::<u64>();
+            let seed = rng.random::<u64>();
             let mut fractal = S2Fractal::new(seed);
             fractal.level_for_approx_max_edges(num_edges as i32);
             let frame = frame_at(rng, cap.center());
@@ -2050,7 +2050,7 @@ mod tests {
     fn log_uniform(rng: &mut StdRng, lo: f64, hi: f64) -> f64 {
         let lo_log = lo.log2();
         let hi_log = hi.log2();
-        let v: f64 = rng.gen_range(lo_log..hi_log);
+        let v: f64 = rng.random_range(lo_log..hi_log);
         v.exp2()
     }
 
@@ -2300,7 +2300,7 @@ mod tests {
         }
 
         for _ in 0..num_queries {
-            let i_index = rng.gen_range(0..num_indexes);
+            let i_index = rng.random_range(0..num_indexes);
             let index_cap = &index_caps[i_index];
 
             // Query points from an area ~4x larger than the geometry.
@@ -2311,24 +2311,24 @@ mod tests {
             let mut opts = Options::default();
 
             // 80% of the time, limit max_results.
-            if rng.gen_range(0..5) != 0 {
-                opts.max_results = rng.gen_range(1..11);
+            if rng.random_range(0..5) != 0 {
+                opts.max_results = rng.random_range(1..11);
             }
             // 2/3 of the time, set a distance limit.
-            if rng.gen_range(0..3) != 0 {
-                let frac: f64 = rng.gen_range(0.0..1.0);
+            if rng.random_range(0..3) != 0 {
+                let frac: f64 = rng.random_range(0.0..1.0);
                 opts.max_distance =
                     ChordAngle::from_angle(Angle::from_radians(frac * query_radius));
             }
             // 50% of the time, set a max_error.
-            if rng.gen_range(0..2) == 0 {
+            if rng.random_range(0..2) == 0 {
                 let e = log_uniform(&mut rng, 1e-4, 1.0) * query_radius;
                 opts.max_error = ChordAngle::from_angle(Angle::from_radians(e));
             }
-            opts.include_interiors = rng.gen_range(0..2) == 0;
+            opts.include_interiors = rng.random_range(0..2) == 0;
 
             let query = ClosestEdgeQuery::new(&indexes[i_index]);
-            let target_type = rng.gen_range(0..4);
+            let target_type = rng.random_range(0..4);
 
             match target_type {
                 0 => {
@@ -2360,7 +2360,7 @@ mod tests {
                 2 => {
                     // Cell target.
                     let min_level = metric::MAX_DIAG.max_level(query_radius);
-                    let level = Level::new(rng.gen_range(min_level.as_u8()..=MAX_CELL_LEVEL));
+                    let level = Level::new(rng.random_range(min_level.as_u8()..=MAX_CELL_LEVEL));
                     let a = sample_point_from_cap(&mut rng, &query_cap);
                     let cell = Cell::from(CellId::from_point(&a).parent_at_level(level));
                     let target = CellTarget::new(cell);
@@ -2368,7 +2368,7 @@ mod tests {
                 }
                 3 => {
                     // ShapeIndex target (another pre-built index).
-                    let j_index = rng.gen_range(0..num_indexes);
+                    let j_index = rng.random_range(0..num_indexes);
                     let target = ShapeIndexTarget::new(&indexes[j_index]);
                     test_find_closest_edges(&target, &query, &opts, allowed_shapes);
                 }

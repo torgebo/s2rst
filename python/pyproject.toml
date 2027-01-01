@@ -42,6 +42,11 @@ dev = [
     "mypy>=1.0",
 ]
 
+# The rules ruff enabled by default until 0.15, written out: newer releases enable many more, most of
+# them about style, and change the set from release to release.
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
 # By default uv only rebuilds the project (and thus the Rust extension) when
 # pyproject.toml changes, so edits to the Rust sources would leave a stale
 # _core.abi3.so installed and `make test` checking old code. List everything

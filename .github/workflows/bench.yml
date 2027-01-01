@@ -76,7 +76,7 @@ jobs:
       matrix:
         part: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the base version and the commit messages
           persist-credentials: false
@@ -87,14 +87,14 @@ jobs:
       # Built by the tool in the version that Cargo.lock names, which takes minutes. An older
       # cache does no harm: the tool looks at the version.
       - name: Keep the benchmark runner
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: target/bench-compare/runner-*
           key: bench-runner-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: bench-runner-${{ runner.os }}-
       - name: Measure both versions
         run: make bench-measure SHARD=${{ matrix.part }}/4
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: bench-part-${{ matrix.part }}
           path: target/bench-compare/parts/
@@ -109,12 +109,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
       # Without any part the report says which are missing, and fails.
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           pattern: bench-part-*
@@ -123,7 +123,7 @@ jobs:
       - name: Report and verdict
         run: make bench-report
       # The counts of both versions, also those the report leaves out. Kept for a failed check too.
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: instruction-counts

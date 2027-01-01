@@ -14,10 +14,11 @@
 //! Gungraun bench 1:1 so a `--bench polyline` and `--bench wall_polyline`
 //! describe the same workload.
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use s2rst::s2::polyline::Polyline;
 use s2rst::s2::polyline_measures;
 use s2rst::s2::{LatLng, Point};
+use std::hint::black_box;
 
 #[inline(never)]
 fn make_straight_polyline(n: usize) -> Polyline {

@@ -1892,7 +1892,7 @@ mod tests {
     #[test]
     fn test_decoded_path_random_descendants() {
         let mut err = S2Error::ok();
-        use rand::{Rng, SeedableRng};
+        use rand::{RngExt, SeedableRng};
 
         let f2 = CellId::from_face(Face::F2);
         let c22 = f2.children()[2];
@@ -1911,9 +1911,9 @@ mod tests {
         // Random descendants of a non-leaf cell with no children → weight 0.
         for _ in 0..100 {
             let mut id = f2.children()[3];
-            let depth = rng.gen_range(0..=(max_level - id.level().as_u8() - 1));
+            let depth = rng.random_range(0..=(max_level - id.level().as_u8() - 1));
             for _ in 0..depth {
-                id = id.children()[rng.gen_range(0..4)];
+                id = id.children()[rng.random_range(0..4)];
             }
             assert_eq!(p.get_cell(id, &mut err).weight(), 0);
         }
@@ -1922,9 +1922,9 @@ mod tests {
         for _ in 0..100 {
             for (leaf, expected_w) in [(c22.children()[2], 100), (c22.children()[3], 120)] {
                 let mut id = leaf;
-                let depth = rng.gen_range(0..=(max_level - id.level().as_u8() - 1));
+                let depth = rng.random_range(0..=(max_level - id.level().as_u8() - 1));
                 for _ in 0..depth {
-                    id = id.children()[rng.gen_range(0..4)];
+                    id = id.children()[rng.random_range(0..4)];
                 }
                 assert_eq!(p.get_cell(id, &mut err).weight(), expected_w);
             }

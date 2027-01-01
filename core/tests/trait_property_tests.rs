@@ -50,7 +50,7 @@ use std::ops::ControlFlow;
 
 use quickcheck_macros::quickcheck;
 use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 
 use s2rst::s1::{Angle, ChordAngle};
 use s2rst::s2::builder::snap::{
@@ -126,7 +126,7 @@ mod generators {
         Angle, Cap, Cell, CellId, CellUnion, ChordAngle, EdgeVectorShape, IdentitySnapFunction,
         IntLatLngSnapFunction, LatLng, LaxLoop, LaxPolygon, LaxPolyline, Level, Loop,
         MercatorProjection, PlateCarreeProjection, Point, PointRegion, PointVector, Polygon,
-        Polyline, Rect, Region, RegionCoverer, RegionIntersection, RegionUnion, Rng,
+        Polyline, Rect, Region, RegionCoverer, RegionIntersection, RegionUnion, RngExt,
         S2CellIdSnapFunction, SeedableRng, ShapeIndex, ShapeIndexBufferedRegion, ShapeIndexRegion,
         StdRng, make_latlng, make_latlng_safe, make_point, make_safe_point,
     };
@@ -506,7 +506,7 @@ mod generators {
 
     /// `n` vertices around `center`, at up to 30 % more or less than `radius` (radians).
     pub fn star(rng: &mut StdRng, center: Point, radius: f64, n: usize) -> Vec<Point> {
-        let phase = rng.gen_range(0.0..std::f64::consts::TAU);
+        let phase = rng.random_range(0.0..std::f64::consts::TAU);
         (0..n)
             .map(|i| {
                 let a = std::f64::consts::TAU * i as f64 / n as f64;
@@ -518,12 +518,12 @@ mod generators {
     /// Calls `f` with a random region of each of the 12 types.
     pub fn for_each_region(seed: u64, mut f: impl FnMut(&Sample<'_>)) {
         let rng = &mut StdRng::seed_from_u64(seed);
-        let center = make_latlng(rng.r#gen(), rng.r#gen()).to_point();
-        let radius = 10.0_f64.powf(rng.gen_range(-5.0..-0.3));
+        let center = make_latlng(rng.random(), rng.random()).to_point();
+        let radius = 10.0_f64.powf(rng.random_range(-5.0..-0.3));
         let mut near = |max: f64| {
             let (d, a) = (
-                rng.gen_range(0.0..max),
-                rng.gen_range(0.0..std::f64::consts::TAU),
+                rng.random_range(0.0..max),
+                rng.random_range(0.0..std::f64::consts::TAU),
             );
             offset(center, d * radius, a)
         };
@@ -531,7 +531,8 @@ mod generators {
         let in_cap = near(0.7);
 
         let base = (-radius.log2()) as u8;
-        let mut random_level = |lo: u8, hi: u8| level(rng.gen_range(base + lo..=base + hi).min(30));
+        let mut random_level =
+            |lo: u8, hi: u8| level(rng.random_range(base + lo..=base + hi).min(30));
         let cells = points
             .iter()
             .map(|p| CellId::from_point(p).parent_at_level(random_level(0, 6)))
@@ -539,13 +540,13 @@ mod generators {
         let cells: Vec<Cell> = cells.collect();
         let max_level = random_level(3, 5);
 
-        let n = rng.gen_range(3..40);
+        let n = rng.random_range(3..40);
         let outer = Loop::new(star(rng, center, radius, n));
-        let hole_radius = radius * 10.0_f64.powf(rng.gen_range(-2.5..-0.3));
+        let hole_radius = radius * 10.0_f64.powf(rng.random_range(-2.5..-0.3));
         let hole = Loop::new(star(rng, center, hole_radius, 8));
         let line = Polyline::new(star(rng, center, radius, n));
         let cap = Cap::from_center_angle(in_cap, Angle::from_radians(0.8 * radius));
-        let ids = cells.iter().take(rng.gen_range(1..12)).map(|c| c.id());
+        let ids = cells.iter().take(rng.random_range(1..12)).map(|c| c.id());
         let union = CellUnion::from_cell_ids(ids.collect());
         let mut index = ShapeIndex::new();
         index.add(Box::new(LaxPolygon::from_loops(&[
@@ -557,11 +558,11 @@ mod generators {
         index.add(Box::new(PointVector::new(vec![points[2]])));
         index.build();
         let buffer =
-            Angle::from_radians((radius * 10.0_f64.powf(rng.gen_range(-1.5..3.0))).min(3.0));
+            Angle::from_radians((radius * 10.0_f64.powf(rng.random_range(-1.5..3.0))).min(3.0));
         let members = || -> Vec<Box<dyn Region>> { vec![Box::new(outer.clone()), Box::new(cap)] };
 
         let coverer = RegionCoverer::new()
-            .max_cells(rng.gen_range(1..60))
+            .max_cells(rng.random_range(1..60))
             .max_level(max_level);
         let mut visit = |kind, region: &dyn Region| {
             let (points, cells) = (points.clone(), cells.clone());
@@ -593,7 +594,7 @@ mod generators {
         let mut point_index = ShapeIndex::new();
         point_index.add(Box::new(PointVector::new(vec![points[2]])));
         point_index.build();
-        let single = rng.r#gen::<bool>();
+        let single = rng.random::<bool>();
         let index = if single { &point_index } else { &index };
         let buffered_points = (0..24).map(|i| {
             let from = if single {
@@ -602,8 +603,8 @@ mod generators {
                 outer.vertex(i % n)
             };
             let (d, a) = (
-                rng.gen_range(0.7..1.0),
-                rng.gen_range(0.0..std::f64::consts::TAU),
+                rng.random_range(0.7..1.0),
+                rng.random_range(0.0..std::f64::consts::TAU),
             );
             offset(from, (d * buffer.radians()).min(3.0), a)
         });
@@ -1720,9 +1721,9 @@ fn region_interior_covering_lies_inside_all_types(seed: u64, samples: Vec<u8>) {
 #[quickcheck]
 fn region_loop_polygon_and_index_agree(seed: u64) {
     let rng = &mut StdRng::seed_from_u64(seed);
-    let center = make_latlng(rng.r#gen(), rng.r#gen()).to_point();
-    let radius = 10.0_f64.powf(rng.gen_range(-5.0..-0.3));
-    let n = rng.gen_range(3..60);
+    let center = make_latlng(rng.random(), rng.random()).to_point();
+    let radius = 10.0_f64.powf(rng.random_range(-5.0..-0.3));
+    let n = rng.random_range(3..60);
     let shape = Loop::new(generators::star(rng, center, radius, n));
     let polygon = Polygon::from_loops(vec![shape.clone()]);
     let mut index = ShapeIndex::new();
@@ -1731,9 +1732,9 @@ fn region_loop_polygon_and_index_agree(seed: u64) {
     let regions: [&dyn Region; 3] = [&shape, &polygon, &ShapeIndexRegion::new(&index)];
     let base = (-radius.log2()) as u8;
     for _ in 0..40 {
-        let (distance, angle) = (rng.gen_range(0.0..1.6), rng.gen_range(0.0..6.3));
+        let (distance, angle) = (rng.random_range(0.0..1.6), rng.random_range(0.0..6.3));
         let p = generators::offset(center, distance * radius, angle);
-        let level = Level::new((base + rng.gen_range(0..7)).min(30));
+        let level = Level::new((base + rng.random_range(0..7)).min(30));
         let cell = Cell::from_cell_id(CellId::from_point(&p).parent_at_level(level));
         let contains = regions.map(|r| r.contains_cell(&cell));
         let intersects = regions.map(|r| r.intersects_cell(&cell));
@@ -1755,18 +1756,18 @@ fn region_loop_polygon_and_index_agree(seed: u64) {
 #[quickcheck]
 fn crossing_edge_pairs_match_a_search_of_all_pairs(seed: u64) {
     let rng = &mut StdRng::seed_from_u64(seed);
-    let center = make_latlng(rng.r#gen(), rng.r#gen()).to_point();
-    let radius = 10.0_f64.powf(rng.gen_range(-5.0..-0.3));
-    let second = radius * 10.0_f64.powf(rng.gen_range(-1.5..0.0));
+    let center = make_latlng(rng.random(), rng.random()).to_point();
+    let radius = 10.0_f64.powf(rng.random_range(-5.0..-0.3));
+    let second = radius * 10.0_f64.powf(rng.random_range(-1.5..0.0));
     let near = generators::offset(
         center,
-        radius * rng.gen_range(0.0..1.2),
-        rng.gen_range(0.0..6.3),
+        radius * rng.random_range(0.0..1.2),
+        rng.random_range(0.0..6.3),
     );
-    let sizes = [rng.gen_range(3..50), rng.gen_range(3..50)];
+    let sizes = [rng.random_range(3..50), rng.random_range(3..50)];
     let mut a = generators::star(rng, center, radius, sizes[0]);
     let b = generators::star(rng, near, second, sizes[1]);
-    if rng.r#gen() {
+    if rng.random() {
         a[0] = b[0]; // a shared vertex
     }
     let index = |v: &[Point]| {
