@@ -80,18 +80,27 @@ of an algorithm is another place where parity (Principle I) can silently break.
 ### V. Measured Performance
 
 - A change made for performance MUST be backed by benchmark evidence from the existing
-  harnesses. `iai-callgrind` instruction counts are the deterministic regression gate.
+  harnesses. Gungraun (formerly `iai-callgrind`) instruction counts are the regression
+  gate. They repeat to within 1 %, and mostly exactly, on one machine with one compiler
+  (code that uses hash tables varies most), and are only compared under those conditions.
   Criterion `wall_*` benches cover effects that instruction counts cannot see (ILP,
   FMA, SIMD).
 - Baselines MUST be recorded with `make baseline`, never with `target-cpu=native`
   (`make bench-native` is for tuning experiments only).
 - A performance change MUST NOT weaken Principles I or II. A faster predicate that can
   return a topologically wrong answer is a regression.
-- Benchmarks are not part of `make test` and MUST NOT be run as part of an ordinary
-  change.
+- CI MUST compare the instruction counts of every change that can affect them with those
+  of the version it is based on. A benchmark that gets more than 3 % and more than 10
+  instructions dearer fails the check. An increase that is intended, for example because
+  Principle I asks for it, MUST be accepted with its reason in a commit message of the
+  change (`Bench-Accept:`, see `CONTRIBUTING.md`).
+- Benchmarks are not part of `make test`. Contributors need not run them for an ordinary
+  change; `make bench-compare` gives CI's verdict locally when it is wanted.
 
-**Rationale**: Performance claims without deterministic measurement cannot be reviewed.
-Keeping benchmarks out of the default gate keeps routine verification fast.
+**Rationale**: Performance claims without repeatable measurement cannot be reviewed, and a
+slowdown that nobody looks for is found by users: until 0.6.0, covering a large loop cost
+thousands of times what it should. Keeping benchmarks out of the default gate keeps routine
+verification fast.
 
 ## Technical Constraints
 
@@ -165,4 +174,4 @@ Keeping benchmarks out of the default gate keeps routine verification fast.
   the reason and the simpler alternative that was rejected. Unrecorded exceptions are
   defects.
 
-**Version**: 1.2.0 | **Ratified**: 2026-09-29 | **Last Amended**: 2026-10-15
+**Version**: 1.3.0 | **Ratified**: 2026-09-29 | **Last Amended**: 2027-01-01

@@ -54,18 +54,24 @@ test: ## Run the full local verification suite (lock files, check, fmt, clippy, 
 # ===== Phase 0 benchmarking infrastructure =====
 #
 # Two harnesses live side-by-side:
-#   * Gungraun       — deterministic instruction counts, used as the
-#                      regression gate (formerly iai-callgrind; the
-#                      `iai` names below are kept for continuity). Bench targets are the plain names
-#                      (predicates, point_angle, edge_crossing, ...).
+#   * Gungraun       — instruction counts, used as the regression gate
+#                      (formerly iai-callgrind; the `iai` names below are
+#                      kept for continuity). Bench targets are the files
+#                      core/benches/*.rs (predicates, point_angle, ...).
+#                      Counts of the same code differ by up to 0.8 % from run
+#                      to run, most of them not at all. CI compares them for
+#                      every change that can affect them: `make bench-compare`.
 #   * Criterion       — wall-clock, used to detect ILP/FMA/SIMD wins that do
 #                       not show in instruction count. Bench targets are
 #                       prefixed with wall_ (wall_predicates, ...).
 #
 # Always drive via `--bench <name>`; a bare `cargo bench` would run every
-# target in the crate (~50 of them).
+# target in the crate, those of both harnesses.
 
-# P0 bench set.
+# All instruction-count benches: every file, so there is no list to keep up to date.
+IAI     := $(basename $(notdir $(wildcard core/benches/*.rs)))
+
+# P0 bench set: the selection that `baseline` records.
 P0_IAI  := predicates point_angle edge_crossing
 P0_WALL := wall_predicates wall_point_angle wall_edge_crossing
 
@@ -75,10 +81,39 @@ BASELINE_DIR := core/benches/baselines
 deny: ## Audit dependencies for license/security/advisory issues (cargo-deny)
 	cargo-deny check
 
-# Run the full Gungraun (callgrind) suite.
+# Run the full Gungraun (callgrind) suite, several minutes. To compare two versions, use
+# `make bench-compare`.
 .PHONY: bench-iai
-bench-iai: ## Run the Gungraun benchmarks (deterministic instruction counts; the regression gate)
-	cargo bench -p s2rst $(foreach b,$(P0_IAI),--bench $(b))
+bench-iai: ## Run all Gungraun benchmarks (instruction counts; the regression gate)
+	cargo bench -p s2rst $(foreach b,$(IAI),--bench $(b))
+
+# The instruction counts of this change against those of the version it is based on
+# (specs/018-instruction-count-ci/contracts/bench-compare-command.md). CI runs the same targets:
+# `bench-measure` on several machines, then `bench-report`. The values reach the shell through
+# the environment, so that no branch name can be read as a command.
+BASE  ?= origin/master
+FILES ?=
+SHARD ?= 1/1
+bench-compare bench-measure bench-report: export BASE := $(BASE)
+bench-compare bench-measure bench-report: export FILES := $(FILES)
+bench-measure: export SHARD := $(SHARD)
+BENCH_COMPARE := python3 -B tools/bench-compare/bench_compare.py
+
+.PHONY: bench-compare
+bench-compare: ## Compare instruction counts with another version, as CI does [BASE=<ref> FILES="<file> …"]
+	$(BENCH_COMPARE) compare --base="$$BASE" --files="$$FILES"
+
+.PHONY: bench-measure
+bench-measure: ## Measure the instruction counts of two versions [BASE=<ref> FILES="<file> …" SHARD=i/n]
+	$(BENCH_COMPARE) measure --base="$$BASE" --files="$$FILES" --shard="$$SHARD"
+
+.PHONY: bench-report
+bench-report: ## Report on what bench-measure has measured, and decide [BASE=<ref> FILES="<file> …"]
+	$(BENCH_COMPARE) report --base="$$BASE" --files="$$FILES"
+
+.PHONY: bench-compare-test
+bench-compare-test: ## Test the instruction-count comparison itself (runs no benchmark)
+	python3 -B -m unittest discover -s tools/bench-compare
 
 # Run the full Criterion wall-clock suite.
 .PHONY: bench-wall

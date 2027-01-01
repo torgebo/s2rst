@@ -1,0 +1,135 @@
+# Instruction counts of a change against those of the version it is based on
+# (specs/018-instruction-count-ci).
+#
+# Separate from test.yml, which mirrors `make test`: the benchmarks are no part of that gate. The
+# jobs call the same Makefile targets that `make bench-compare` is made of, so a result can be
+# reproduced locally.
+#
+# - `measure`: four machines, each with a quarter of the files of core/benches/. Each one builds
+#   and runs BOTH versions of its files: counts depend on the compiler and on the processor, so
+#   only counts from one machine are compared.
+# - `instruction counts`: puts the parts together, writes the report to the run's page and gives
+#   the verdict. A part that is missing is a failure. An intended increase is accepted with a
+#   `Bench-Accept:` line in a commit message (CONTRIBUTING.md).
+#
+# No secrets and no write access, so it works for forks too. A pull request that changes none of
+# the paths below has no such check at all. If `instruction counts` is ever made a required check,
+# the filter has to move into a job first: GitHub waits for ever for a check that was filtered out.
+name: bench
+
+on:
+  # The same path list twice: what the counts depend on, and the check itself.
+  pull_request:
+    paths:
+      - 'core/src/**'
+      - '!core/src/**/*_tests.rs'
+      - 'core/benches/**'
+      - '!core/benches/baselines/**'
+      - 'core/Cargo.toml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'tools/bench-compare/**'
+      - 'Makefile'
+      - '.github/workflows/bench.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'core/src/**'
+      - '!core/src/**/*_tests.rs'
+      - 'core/benches/**'
+      - '!core/benches/baselines/**'
+      - 'core/Cargo.toml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'tools/bench-compare/**'
+      - 'Makefile'
+      - '.github/workflows/bench.yml'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Version to compare with (branch as origin/<name>, tag or commit)'
+        default: 'origin/master'
+
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces the run for the older one. Every other run has a group
+# of its own: each version that reached master gets its counts.
+concurrency:
+  group: bench-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # A pull request is checked out merged into its target, a push is compared with what master was
+  # before. Read by the Makefile from the environment, never pasted into a command.
+  BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before || inputs.base || 'origin/master' }}
+
+jobs:
+  measure:
+    name: measure (${{ matrix.part }} of 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the base version and the commit messages
+          persist-credentials: false
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install Valgrind
+        run: sudo apt-get update && sudo apt-get install -y valgrind
+      # Built by the tool in the version that Cargo.lock names, which takes minutes. An older
+      # cache does no harm: the tool looks at the version.
+      - name: Keep the benchmark runner
+        uses: actions/cache@v4
+        with:
+          path: target/bench-compare/runner-*
+          key: bench-runner-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: bench-runner-${{ runner.os }}-
+      - name: Measure both versions
+        run: make bench-measure SHARD=${{ matrix.part }}/4
+      - uses: actions/upload-artifact@v6
+        with:
+          name: bench-part-${{ matrix.part }}
+          path: target/bench-compare/parts/
+          if-no-files-found: error
+          retention-days: 1
+
+  report:
+    name: instruction counts
+    needs: measure
+    # Also after a failed measurement, so that there always is a report.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Without any part the report says which are missing, and fails.
+      - uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          pattern: bench-part-*
+          path: target/bench-compare/parts/
+          merge-multiple: true
+      - name: Report and verdict
+        run: make bench-report
+      # The counts of both versions, also those the report leaves out. Kept for a failed check too.
+      - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() }}
+        with:
+          name: instruction-counts
+          path: target/bench-compare/counts.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Test the comparison itself
+        if: ${{ !cancelled() }}
+        run: make bench-compare-test
