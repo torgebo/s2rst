@@ -14,6 +14,9 @@ rust-version = "1.88"
 shared-version = true        # one version for the whole workspace
 sign-tag = true              # signed tags
 tag-name = "v{{version}}"
+# Also update the lock files of verify/, verify/deductive/ and fuzz/, which are workspaces of
+# their own. Runs in each package's folder, before the release commit.
+pre-release-hook = ["make", "-C", "..", "lock-update"]
 
 # Benchmarks need maximum codegen quality and line-table debug info so that
 # `perf annotate` / `cargo-show-asm` can map samples back to source.
