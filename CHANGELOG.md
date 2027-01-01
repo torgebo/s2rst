@@ -3,7 +3,7 @@
 Changes that users of `s2rst` need to know about, newest first. The entries start with 0.6.0; for
 earlier releases, see the git history.
 
-## Unreleased (0.6.0)
+## 0.6.0 (2027-01-01)
 
 Coverings, bounds and cell tests of all 12 region types now give the same cells as Google's C++
 library, bit for bit. This is tested on 3,200 reference results from C++. No signature changes, so code
