@@ -247,17 +247,21 @@ impl PaddedCell {
         // The highest bit position where the two endpoints differ tells us
         // the first level at which at least two children intersect rect.
         let level_msb = (((i_xor | j_xor) as u64) << 1) + 1;
-        let level = i32::from(MAX_CELL_LEVEL) - (64 - level_msb.leading_zeros() as i32);
+        let level = i32::from(MAX_CELL_LEVEL) - (63 - level_msb.leading_zeros() as i32);
         if level <= i32::from(self.level) {
             return self.id;
         }
 
-        // `level` is above the cell's own and below 30, by construction.
+        // `level` is above the cell's own and at most 30: `level_msb` is at least 1.
         from_face_ij(self.id.face(), i_min, j_min).parent_at_level(Level::new(level as u8))
     }
 }
 
 // ─── Tests ──────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+#[path = "padded_cell_tests.rs"]
+mod padded_cell_tests;
 
 #[cfg(test)]
 mod tests {

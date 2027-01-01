@@ -36,6 +36,7 @@ use crate::s2::point_measures;
 use crate::s2::predicates;
 use crate::s2::shape::{Chain, ChainPosition, Dimension, Edge, ReferencePoint, Shape};
 use crate::s2::shape_index::{RangeIterator, ShapeIndex};
+use crate::s2::shape_index_region::ShapeIndexRegion;
 use crate::s2::wedge_relations;
 use crate::s2::{Cap, Cell, CellId, Point, Rect, Region};
 use std::collections::HashSet;
@@ -167,13 +168,19 @@ impl Loop {
         // Full loop: single vertex at the south pole, origin is inside.
         let v = Point::from_coords(0.0, 0.0, -1.0);
         let bound = Rect::full();
+        let mut index = ShapeIndex::new();
+        index.add(Box::new(LoopShape {
+            vertices: vec![v],
+            origin_inside: true,
+        }));
+        index.build();
         Loop {
             vertices: vec![v],
             origin_inside: true,
             depth: 0,
             bound,
             subregion_bound: bound.expand_for_subregions(),
-            index: ShapeIndex::new(),
+            index,
         }
     }
 
@@ -1364,7 +1371,8 @@ impl Shape for LoopShape {
     }
 
     fn num_chains(&self) -> usize {
-        if self.num_edges() > 0 { 1 } else { 0 }
+        // The full loop is one chain without edges, as upstream's.
+        usize::from(self.num_edges() > 0 || self.origin_inside)
     }
 
     fn chain(&self, _chain_id: usize) -> Chain {
@@ -1448,47 +1456,16 @@ impl Region for Loop {
     }
 
     fn cell_union_bound(&self) -> Vec<CellId> {
+        // From the bounding cap, as upstream; only `Polygon` uses its index here.
         self.cap_bound().cell_union_bound()
     }
 
     fn contains_cell(&self, cell: &Cell) -> bool {
-        // A loop contains a cell if it contains all four vertices.
-        CellVertex::ALL
-            .into_iter()
-            .all(|v| self.contains_point(&cell.vertex(v)))
+        ShapeIndexRegion::new(&self.index).contains_cell(cell)
     }
 
     fn intersects_cell(&self, cell: &Cell) -> bool {
-        // Quick rejection via bounding rect.
-        if !self.bound.intersects(cell.rect_bound()) {
-            return false;
-        }
-        // Check if any cell vertex is inside the loop.
-        for &v in &CellVertex::ALL {
-            if self.contains_point(&cell.vertex(v)) {
-                return true;
-            }
-        }
-        // Check if any loop vertex is inside the cell.
-        for v in &self.vertices {
-            if cell.contains_point(v) {
-                return true;
-            }
-        }
-        // Check edge crossings.
-        let n = self.vertices.len();
-        for &j in &CellVertex::ALL {
-            let cell_a = cell.vertex(j);
-            let cell_b = cell.vertex(j.next());
-            let mut crosser = EdgeCrosser::new(cell_a, cell_b);
-            for i in 0..n {
-                let next = (i + 1) % n;
-                if crosser.edge_or_vertex_crossing(self.vertices[i], self.vertices[next]) {
-                    return true;
-                }
-            }
-        }
-        false
+        ShapeIndexRegion::new(&self.index).intersects_cell(cell)
     }
 
     fn contains_point(&self, p: &Point) -> bool {
@@ -1603,6 +1580,10 @@ fn match_boundaries(a: &Loop, b: &Loop, a_offset: usize, max_error: Angle) -> bo
 }
 
 // ─── Tests ──────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+#[path = "s2loop_tests.rs"]
+mod s2loop_tests;
 
 #[cfg(test)]
 mod tests {

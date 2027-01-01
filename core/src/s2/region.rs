@@ -63,6 +63,18 @@ pub trait Region: std::fmt::Debug {
 
     /// Reports whether this region contains the given point.
     fn contains_point(&self, p: &Point) -> bool;
+
+    /// Whether this region can contain a cell at all.
+    ///
+    /// `false` promises that [`contains_cell`](Self::contains_cell) is `false` for every cell, and
+    /// lets [`RegionCoverer::interior_covering`](super::region_coverer::RegionCoverer::interior_covering)
+    /// return no cells without a search. The default is `true`, which promises nothing. Of the
+    /// types in this crate, only [`Polyline`](super::polyline::Polyline) returns `false`.
+    ///
+    /// Upstream has no such method.
+    fn may_contain_cells(&self) -> bool {
+        true
+    }
 }
 
 // --- impl Region for Cap ---
@@ -82,8 +94,7 @@ impl Region for Cap {
 
     /// Upstream's `S2Cap::Contains(const S2Cell&)`: the cell's four vertices, then its edges
     /// against the cap's complement (spec 008 FR-018). The answers match C++'s on every row of
-    /// the reference vectors; `RegionCoverer`'s coverings of caps still differ from C++'s on a
-    /// few of them, in the coverer itself (spec 008 K10).
+    /// the reference vectors.
     fn contains_cell(&self, cell: &Cell) -> bool {
         self.contains_cell_upstream(cell)
     }

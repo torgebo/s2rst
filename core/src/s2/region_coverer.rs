@@ -171,7 +171,7 @@ impl RegionCoverer {
         let mut c = Coverer::new(self);
         c.interior_covering = false;
         c.covering_internal(region);
-        let mut cu = c.result;
+        let mut cu = CellUnion::from_cell_ids(c.result);
         cu.normalize();
         if self.min_level > 0 || self.level_mod.get() > 1 {
             cu = cu.denormalize(self.min_level, self.level_mod);
@@ -181,15 +181,22 @@ impl RegionCoverer {
 
     /// Returns a normalized `CellUnion` contained within the given region.
     ///
+    /// It is empty at once for a region that contains no cell at all
+    /// ([`Region::may_contain_cells`]), such as a polyline. Upstream gives the same result, but
+    /// searches the cells along the line down to `max_level` first.
+    ///
     /// # Panics
     ///
     /// If `min_level > max_level`, in every build (upstream checks it with `ABSL_DCHECK`).
     pub fn interior_covering(&self, region: &dyn Region) -> CellUnion {
         self.check_levels();
+        if !region.may_contain_cells() {
+            return CellUnion::new();
+        }
         let mut c = Coverer::new(self);
         c.interior_covering = true;
         c.covering_internal(region);
-        let mut cu = c.result;
+        let mut cu = CellUnion::from_cell_ids(c.result);
         cu.normalize();
         if self.min_level > 0 || self.level_mod.get() > 1 {
             cu = cu.denormalize(self.min_level, self.level_mod);
@@ -207,15 +214,16 @@ impl RegionCoverer {
         let mut c = Coverer::new(self);
         c.interior_covering = false;
         c.covering_internal(region);
-        let mut cu = c.result;
+        let mut cu = CellUnion::from_cell_ids(c.result);
         cu.normalize();
         cu
     }
 
     /// Returns a fast (but less tight) covering.
     ///
-    /// Starts with the region's `cell_union_bound()` and normalizes it
-    /// to satisfy the covering parameters. So, as upstream's `GetFastCovering`, the
+    /// Starts with the region's `cell_union_bound()` and adjusts it with
+    /// [`canonicalize_covering`](Self::canonicalize_covering) to satisfy the covering parameters,
+    /// `max_cells` included. So, as upstream's `GetFastCovering`, the
     /// covering of an empty `Cap`, `Rect` or `CellUnion` is not empty but the empty
     /// cap's four level-29 cells around (1, 0, 0) (see [`Region::cell_union_bound`]);
     /// [`covering`](Self::covering) returns none.
@@ -225,11 +233,9 @@ impl RegionCoverer {
     /// If `min_level > max_level`, in every build (upstream checks it with `ABSL_DCHECK`).
     pub fn fast_covering(&self, region: &dyn Region) -> CellUnion {
         self.check_levels();
-        let c = Coverer::new(self);
-        let ids = region.cell_union_bound();
-        let mut cu = CellUnion::from_cell_ids(ids);
-        c.normalize_covering(&mut cu);
-        cu
+        let mut ids = region.cell_union_bound();
+        self.canonicalize_covering(&mut ids);
+        CellUnion::from_verbatim(ids)
     }
 
     /// Returns a set of cells at the given level that cover `region`,
@@ -517,7 +523,13 @@ struct Coverer {
     level_mod: u8,
     max_cells: usize,
     interior_covering: bool,
-    result: CellUnion,
+    /// The cells found so far, in the order found. They are normalized once, at the end: the
+    /// search compares their number with `max_cells`, and merging four siblings on the way would
+    /// make room for more cells than upstream's search finds.
+    result: Vec<CellId>,
+    /// The candidates still to expand. Cells and priorities are the same as upstream's, but for
+    /// equal priorities the order is that of the heap. `BinaryHeap` and C++'s `priority_queue`
+    /// give the same one on all rows of `tests/data/cpp_covering_vectors.csv`, which guards it.
     pq: BinaryHeap<Candidate>,
 }
 
@@ -529,7 +541,7 @@ impl Coverer {
             level_mod: rc.level_mod.get(),
             max_cells: rc.max_cells.max(1),
             interior_covering: false,
-            result: CellUnion::from_cell_ids(vec![]),
+            result: Vec::new(),
             pq: BinaryHeap::new(),
         }
     }
@@ -618,13 +630,7 @@ impl Coverer {
         };
 
         if cand.terminal {
-            self.result = CellUnion::from_cell_ids(
-                self.result
-                    .iter()
-                    .copied()
-                    .chain(std::iter::once(cand.cell.id()))
-                    .collect(),
-            );
+            self.result.push(cand.cell.id());
             return;
         }
 
@@ -740,36 +746,6 @@ impl Coverer {
             out += 1;
         }
         cells.truncate(out);
-    }
-
-    /// Normalizes a covering to satisfy the covering parameters
-    /// (`max_level`, `level_mod`, `min_level`, `max_cells`).
-    fn normalize_covering(&self, cu: &mut CellUnion) {
-        // If any cells are too small or don't satisfy level_mod, replace with ancestors.
-        if self.max_level < MAX_CELL_LEVEL || self.level_mod > 1 {
-            let ids: Vec<CellId> = cu
-                .iter()
-                .map(|&id| {
-                    let level = id.level();
-                    let new_level = self.adjust_level(level.min(self.max_level));
-                    if new_level == level {
-                        id
-                    } else {
-                        id.parent_at_level(new_level)
-                    }
-                })
-                .collect();
-            *cu = CellUnion::from_cell_ids(ids);
-        }
-
-        // Sort and simplify.
-        cu.normalize();
-
-        // Make sure covering satisfies min_level and level_mod,
-        // possibly at the expense of satisfying max_cells.
-        if self.min_level > 0 || self.level_mod > 1 {
-            *cu = cu.denormalize(self.min_level, LevelMod::new(self.level_mod));
-        }
     }
 }
 

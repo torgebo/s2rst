@@ -107,7 +107,10 @@ impl LatLngRectBounder {
 
                 let m_error = 6.06638e-16 * n_norm + 6.83174e-31;
                 if m_a * m_b < 0.0 || m_a.abs() <= m_error || m_b.abs() <= m_error {
-                    let max_lat = (n.x.hypot(n.y)).atan2(n.z.abs()) + 3.0 * f64::EPSILON;
+                    // Not `hypot`: upstream's expression can differ from it in the last bit, and
+                    // the bound with it.
+                    let max_lat =
+                        (n.x * n.x + n.y * n.y).sqrt().atan2(n.z.abs()) + 3.0 * f64::EPSILON;
                     let max_lat = max_lat.min(FRAC_PI_2);
 
                     // Bound the latitude budget for nearby points.
@@ -154,6 +157,10 @@ impl Default for LatLngRectBounder {
         Self::new()
     }
 }
+
+#[cfg(test)]
+#[path = "latlng_rect_bounder_tests.rs"]
+mod latlng_rect_bounder_tests;
 
 #[cfg(test)]
 mod tests {

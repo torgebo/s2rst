@@ -58,12 +58,15 @@ def test_covering_accepts_all_region_types():
         assert len(cov) > 0
 
 
-def test_interior_covering_runs():
+def test_interior_covering_lies_inside():
     c = s2rst.RegionCoverer(max_cells=20)
     cap = _cap(10, 20, 5.0)
     interior = c.interior_covering(cap)
-    # An interior covering never has more cells than the (outer) covering.
-    assert len(interior) <= len(c.covering(cap)) + 1
+    # The numbers of cells that C++ gives. An interior covering can have more.
+    assert (len(c.covering(cap)), len(interior)) == (14, 20)
+    for cell_id in interior:
+        cell = s2rst.Cell(cell_id)
+        assert all(cap.contains_point(cell.vertex(k)) for k in range(4))
 
 
 def test_covering_rejects_non_region():

@@ -29,6 +29,7 @@
 namespace {
 
 constexpr int kRows = 1000;
+constexpr int kNestingRows = 400;
 
 std::mt19937_64 rng(0x504F4C59ULL);  // "POLY"
 
@@ -99,6 +100,107 @@ void PrintResult(const S2Polygon& p) {
   std::printf(",%d;%d;%.17g", p.num_loops(), p.num_vertices(), p.GetArea());
 }
 
+// A square around (lat, lng), counterclockwise, with sides of 2 * `half` degrees.
+std::vector<S2Point> Square(double lat, double lng, double half) {
+  return {Vertex(lat - half, lng - half), Vertex(lat - half, lng + half),
+          Vertex(lat + half, lng + half), Vertex(lat + half, lng - half)};
+}
+
+// Adds a square and up to `levels` levels of squares inside it, at most two in each. Some squares
+// share a corner with the one around them.
+void AddNested(double lat, double lng, double half, int levels, Loops* loops) {
+  size_t outer = loops->size();
+  loops->push_back(Square(lat, lng, half));
+  if (levels == 0) return;
+  int children = static_cast<int>(rng() % 3);
+  for (int i = 0; i < children; ++i) {
+    double offset = (i == 0 ? -0.45 : 0.45) * half;
+    size_t child = loops->size();
+    AddNested(lat + offset, lng + offset, half * Uniform(0.2, 0.4), levels - 1, loops);
+    if (rng() % 4 == 0) (*loops)[child][2 * i] = (*loops)[outer][2 * i];
+  }
+}
+
+// One to four outer squares with others inside, in random order. A quarter of the polygons also
+// get one to three empty loops.
+Loops RandNestedLoops() {
+  Loops loops;
+  int shells = 1 + static_cast<int>(rng() % 4);
+  for (int i = 0; i < shells; ++i) {
+    AddNested(Uniform(-2, 2), -30 + 20 * i + Uniform(-2, 2), Uniform(2, 7),
+              static_cast<int>(rng() % 4), &loops);
+  }
+  if (rng() % 4 == 0) loops.resize(loops.size() + 1 + rng() % 3);
+  for (size_t i = loops.size() - 1; i > 0; --i) std::swap(loops[i], loops[rng() % (i + 1)]);
+  return loops;
+}
+
+std::unique_ptr<S2Loop> NewLoop(const std::vector<S2Point>& v) {
+  return std::make_unique<S2Loop>(v.empty() ? S2Loop::kEmpty() : v, S2Debug::DISABLE);
+}
+
+std::unique_ptr<S2Polygon> NewPolygon() {
+  auto p = std::make_unique<S2Polygon>();
+  p->set_s2debug_override(S2Debug::DISABLE);
+  return p;
+}
+
+// Prints `position:depth:parent:last_descendant` of each loop, where the position is the loop's
+// index in `loops`. No two loops have the same vertices.
+void PrintNesting(const S2Polygon& p, const Loops& loops) {
+  std::printf(",");
+  for (int i = 0; i < p.num_loops(); ++i) {
+    std::set<S2Point> v;
+    for (int j = 0; j < p.loop(i)->num_vertices(); ++j) v.insert(p.loop(i)->vertex(j));
+    size_t position = 0;
+    while (std::set<S2Point>(loops[position].begin(), loops[position].end()) != v) ++position;
+    std::printf("%s%zu:%d:%d:%d", i > 0 ? ";" : "", position, p.loop(i)->depth(), p.GetParent(i),
+                p.GetLastDescendant(i));
+  }
+}
+
+void PrintNestingRows() {
+  std::printf("# POLYGON_NESTING\n");
+  for (int row = 0; row < kNestingRows;) {
+    Loops loops = RandNestedLoops();
+    std::vector<std::unique_ptr<S2Loop>> nested;
+    for (const auto& l : loops) nested.push_back(NewLoop(l));
+    auto p = NewPolygon();
+    p->InitNested(std::move(nested));
+    if (!p->IsValid()) continue;
+    ++row;
+
+    for (size_t i = 0; i < loops.size(); ++i) {
+      if (i > 0) std::printf("/");
+      if (loops[i].empty()) std::printf("empty");
+      PrintLoops({loops[i]});
+    }
+    PrintNesting(*p, loops);
+
+    // The same loops with the holes clockwise.
+    std::set<std::set<S2Point>> holes;
+    for (int i = 0; i < p->num_loops(); ++i) {
+      const S2Loop& l = *p->loop(i);
+      if (!l.is_hole()) continue;
+      std::set<S2Point> v;
+      for (int j = 0; j < l.num_vertices(); ++j) v.insert(l.vertex(j));
+      holes.insert(v);
+    }
+    std::vector<std::unique_ptr<S2Loop>> oriented;
+    for (const auto& l : loops) {
+      oriented.push_back(NewLoop(l));
+      if (holes.count(std::set<S2Point>(l.begin(), l.end())) > 0) oriented.back()->Invert();
+    }
+    auto q = NewPolygon();
+    q->InitOriented(std::move(oriented));
+    PrintNesting(*q, loops);
+
+    p->Invert();
+    PrintNesting(*p, loops);
+    std::printf("\n");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -139,5 +241,6 @@ int main() {
     PrintResult(r);
     std::printf("\n");
   }
+  PrintNestingRows();
   return 0;
 }

@@ -45,13 +45,20 @@
     reason = "generic generators and property functions are exercised by wire-ups below; a few extras are kept for completeness"
 )]
 
+use std::collections::BTreeSet;
+use std::ops::ControlFlow;
+
 use quickcheck_macros::quickcheck;
+use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
 
 use s2rst::s1::{Angle, ChordAngle};
 use s2rst::s2::builder::snap::{
     IdentitySnapFunction, IntLatLngSnapFunction, S2CellIdSnapFunction, SnapFunction,
 };
 use s2rst::s2::coords::Level;
+use s2rst::s2::crossing_edge_query::CrossingType;
+use s2rst::s2::edge_crossings::{Crossing, crossing_sign};
 use s2rst::s2::edge_vector_shape::EdgeVectorShape;
 use s2rst::s2::encoding::{S2Decode, S2Encode};
 use s2rst::s2::lax_loop::LaxLoop;
@@ -61,9 +68,14 @@ use s2rst::s2::point_region::PointRegion;
 use s2rst::s2::point_vector::PointVector;
 use s2rst::s2::polyline::Polyline;
 use s2rst::s2::projections::{MercatorProjection, PlateCarreeProjection, Projection};
+use s2rst::s2::region_coverer::RegionCoverer;
 use s2rst::s2::region_intersection::RegionIntersection;
 use s2rst::s2::region_union::RegionUnion;
 use s2rst::s2::shape::{Dimension, Shape};
+use s2rst::s2::shape_index::ShapeIndex;
+use s2rst::s2::shape_index_buffered_region::ShapeIndexBufferedRegion;
+use s2rst::s2::shape_index_region::ShapeIndexRegion;
+use s2rst::s2::shape_util::visit_crossing_edge_pairs_ab;
 use s2rst::s2::{Cap, Cell, CellId, CellUnion, LatLng, Loop, Point, Polygon, Rect, Region};
 
 // ════════════════════════════════════════════════════════════════════
@@ -111,11 +123,12 @@ fn point_is_unit(p: Point) -> bool {
 
 mod generators {
     use super::{
-        Angle, Cap, Cell, CellId, CellUnion, EdgeVectorShape, IdentitySnapFunction,
+        Angle, Cap, Cell, CellId, CellUnion, ChordAngle, EdgeVectorShape, IdentitySnapFunction,
         IntLatLngSnapFunction, LatLng, LaxLoop, LaxPolygon, LaxPolyline, Level, Loop,
         MercatorProjection, PlateCarreeProjection, Point, PointRegion, PointVector, Polygon,
-        Polyline, Rect, Region, RegionIntersection, RegionUnion, S2CellIdSnapFunction, make_latlng,
-        make_latlng_safe, make_point, make_safe_point,
+        Polyline, Rect, Region, RegionCoverer, RegionIntersection, RegionUnion, Rng,
+        S2CellIdSnapFunction, SeedableRng, ShapeIndex, ShapeIndexBufferedRegion, ShapeIndexRegion,
+        StdRng, make_latlng, make_latlng_safe, make_point, make_safe_point,
     };
 
     // ---- Core primitives --------------------------------------------------
@@ -468,6 +481,141 @@ mod generators {
         RegionUnion::from_regions(vec![a, b])
     }
 
+    // ---- One region of each type, from a seed ------------------------------
+
+    /// A region of one of the 12 types, with what a law needs to probe it.
+    pub struct Sample<'a> {
+        pub kind: &'static str,
+        pub region: &'a dyn Region,
+        /// Points in and around the region, some of them inside it.
+        pub points: Vec<Point>,
+        /// Cells in and around the region, from larger than it to much smaller.
+        pub cells: Vec<Cell>,
+        /// Random options. The maximum level is a few levels below the region's size, so that a
+        /// covering of a polyline ends soon.
+        pub coverer: RegionCoverer,
+    }
+
+    /// The point at `distance` (radians) from `center`, in the direction `angle`.
+    pub fn offset(center: Point, distance: f64, angle: f64) -> Point {
+        let x = center.0.ortho();
+        let y = center.0.cross(x);
+        let direction = x * angle.cos() + y * angle.sin();
+        Point((center.0 * distance.cos() + direction * distance.sin()).normalize())
+    }
+
+    /// `n` vertices around `center`, at up to 30 % more or less than `radius` (radians).
+    pub fn star(rng: &mut StdRng, center: Point, radius: f64, n: usize) -> Vec<Point> {
+        let phase = rng.gen_range(0.0..std::f64::consts::TAU);
+        (0..n)
+            .map(|i| {
+                let a = std::f64::consts::TAU * i as f64 / n as f64;
+                offset(center, radius * (1.0 + 0.3 * (5.0 * a + phase).sin()), a)
+            })
+            .collect()
+    }
+
+    /// Calls `f` with a random region of each of the 12 types.
+    pub fn for_each_region(seed: u64, mut f: impl FnMut(&Sample<'_>)) {
+        let rng = &mut StdRng::seed_from_u64(seed);
+        let center = make_latlng(rng.r#gen(), rng.r#gen()).to_point();
+        let radius = 10.0_f64.powf(rng.gen_range(-5.0..-0.3));
+        let mut near = |max: f64| {
+            let (d, a) = (
+                rng.gen_range(0.0..max),
+                rng.gen_range(0.0..std::f64::consts::TAU),
+            );
+            offset(center, d * radius, a)
+        };
+        let points: Vec<Point> = (0..24).map(|_| near(1.6)).collect();
+        let in_cap = near(0.7);
+
+        let base = (-radius.log2()) as u8;
+        let mut random_level = |lo: u8, hi: u8| level(rng.gen_range(base + lo..=base + hi).min(30));
+        let cells = points
+            .iter()
+            .map(|p| CellId::from_point(p).parent_at_level(random_level(0, 6)))
+            .map(Cell::from_cell_id);
+        let cells: Vec<Cell> = cells.collect();
+        let max_level = random_level(3, 5);
+
+        let n = rng.gen_range(3..40);
+        let outer = Loop::new(star(rng, center, radius, n));
+        let hole_radius = radius * 10.0_f64.powf(rng.gen_range(-2.5..-0.3));
+        let hole = Loop::new(star(rng, center, hole_radius, 8));
+        let line = Polyline::new(star(rng, center, radius, n));
+        let cap = Cap::from_center_angle(in_cap, Angle::from_radians(0.8 * radius));
+        let ids = cells.iter().take(rng.gen_range(1..12)).map(|c| c.id());
+        let union = CellUnion::from_cell_ids(ids.collect());
+        let mut index = ShapeIndex::new();
+        index.add(Box::new(LaxPolygon::from_loops(&[
+            outer.vertices(),
+            // Clockwise, as a lax polygon's hole must be.
+            &hole.vertices().iter().rev().copied().collect::<Vec<_>>(),
+        ])));
+        index.add(Box::new(LaxPolyline::new(vec![points[0], points[1]])));
+        index.add(Box::new(PointVector::new(vec![points[2]])));
+        index.build();
+        let buffer =
+            Angle::from_radians((radius * 10.0_f64.powf(rng.gen_range(-1.5..3.0))).min(3.0));
+        let members = || -> Vec<Box<dyn Region>> { vec![Box::new(outer.clone()), Box::new(cap)] };
+
+        let coverer = RegionCoverer::new()
+            .max_cells(rng.gen_range(1..60))
+            .max_level(max_level);
+        let mut visit = |kind, region: &dyn Region| {
+            let (points, cells) = (points.clone(), cells.clone());
+            let coverer = coverer.clone();
+            f(&Sample {
+                kind,
+                region,
+                points,
+                cells,
+                coverer,
+            });
+        };
+        visit("Cap", &cap);
+        visit("Rect", &cap.rect_bound());
+        visit("Cell", &cells[0]);
+        visit("CellUnion", &union);
+        visit("PointRegion", &PointRegion::new(points[0]));
+        visit("Polyline", &line);
+        visit("Loop", &outer);
+        visit("Polygon", &Polygon::from_loops(vec![outer.clone(), hole]));
+        visit("RegionUnion", &RegionUnion::from_regions(members()));
+        visit(
+            "RegionIntersection",
+            &RegionIntersection::from_regions(members()),
+        );
+        visit("ShapeIndexRegion", &ShapeIndexRegion::new(&index));
+        // Points near the edge of the buffer, where a cell bound that is too small shows. It shows
+        // most often around a single point, whose own bound is one cell.
+        let mut point_index = ShapeIndex::new();
+        point_index.add(Box::new(PointVector::new(vec![points[2]])));
+        point_index.build();
+        let single = rng.r#gen::<bool>();
+        let index = if single { &point_index } else { &index };
+        let buffered_points = (0..24).map(|i| {
+            let from = if single {
+                points[2]
+            } else {
+                outer.vertex(i % n)
+            };
+            let (d, a) = (
+                rng.gen_range(0.7..1.0),
+                rng.gen_range(0.0..std::f64::consts::TAU),
+            );
+            offset(from, (d * buffer.radians()).min(3.0), a)
+        });
+        f(&Sample {
+            kind: "ShapeIndexBufferedRegion",
+            region: &ShapeIndexBufferedRegion::new(index, ChordAngle::from_angle(buffer)),
+            points: buffered_points.collect(),
+            cells,
+            coverer,
+        });
+    }
+
     // ---- Projection / snap-function generators ----------------------------
 
     pub fn plate_carree() -> PlateCarreeProjection {
@@ -507,14 +655,14 @@ mod prop {
 
     use super::{
         Angle, Cap, Cell, CellId, ChordAngle, Dimension, LatLng, Level, Point, Projection, Region,
-        S2Decode, S2Encode, Shape, SnapFunction, approx_eq, point_is_unit,
+        RegionCoverer, S2Decode, S2Encode, Shape, SnapFunction, approx_eq, point_is_unit,
     };
     use s2rst::s2::CellVertex;
 
     // ---- Region invariants -----------------------------------------------
 
     /// If the region contains a point, that point lies within the bounding cap.
-    pub fn region_cap_bound_contains_point<R: Region>(r: &R, p: Point) -> bool {
+    pub fn region_cap_bound_contains_point<R: Region + ?Sized>(r: &R, p: Point) -> bool {
         if r.contains_point(&p) {
             r.cap_bound().contains_point(p)
         } else {
@@ -524,7 +672,7 @@ mod prop {
 
     /// If the region contains a point, that point lies within the bounding rect. The Kani twin
     /// is `verify/src/laws.rs` (`laws::region::rect_bound_contains_points`, spec 011 FR-010).
-    pub fn region_rect_bound_contains_point<R: Region>(r: &R, p: Point) -> bool {
+    pub fn region_rect_bound_contains_point<R: Region + ?Sized>(r: &R, p: Point) -> bool {
         if r.contains_point(&p) {
             r.rect_bound().contains_lat_lng(LatLng::from_point(p))
         } else {
@@ -540,14 +688,14 @@ mod prop {
     /// neighbours, `CellUnion`'s point test is by leaf) and of points inside a closed region. At
     /// the boundary of a closed region it can fail by design: a `Cell` contains its own vertices,
     /// whose leaves lie in a neighbour; there [`region_covering_contains_point_closed`] holds.
-    pub fn region_covering_contains_point<R: Region>(r: &R, p: Point) -> bool {
+    pub fn region_covering_contains_point<R: Region + ?Sized>(r: &R, p: Point) -> bool {
         let leaf = CellId::from_point(&p);
         !r.contains_point(&p) || r.cell_union_bound().iter().any(|id| id.contains(leaf))
     }
 
     /// The closed form: some cell of the covering bound contains the point (`Cell::contains_point`,
     /// boundaries included), as upstream's "the union of the cells covers the region".
-    pub fn region_covering_contains_point_closed<R: Region>(r: &R, p: Point) -> bool {
+    pub fn region_covering_contains_point_closed<R: Region + ?Sized>(r: &R, p: Point) -> bool {
         !r.contains_point(&p)
             || r.cell_union_bound()
                 .iter()
@@ -555,7 +703,7 @@ mod prop {
     }
 
     /// `contains_cell` implies `intersects_cell`.
-    pub fn region_contains_implies_intersects<R: Region>(r: &R, c: &Cell) -> bool {
+    pub fn region_contains_implies_intersects<R: Region + ?Sized>(r: &R, c: &Cell) -> bool {
         if r.contains_cell(c) {
             r.intersects_cell(c)
         } else {
@@ -567,7 +715,10 @@ mod prop {
     /// center not being contained. (Conservative regions may return true
     /// for a non-intersecting cell, but they must not claim
     /// non-intersection while containing one of its points.)
-    pub fn region_non_intersect_implies_no_contained_center<R: Region>(r: &R, c: &Cell) -> bool {
+    pub fn region_non_intersect_implies_no_contained_center<R: Region + ?Sized>(
+        r: &R,
+        c: &Cell,
+    ) -> bool {
         if r.intersects_cell(c) {
             true
         } else {
@@ -577,12 +728,12 @@ mod prop {
 
     /// A cell the region does not intersect has no vertex the region contains. The Kani twin is
     /// `verify/src/laws.rs` (`laws::region::no_intersect_no_vertex`, spec 008 P-CPREG-02).
-    pub fn region_no_intersect_no_vertex<R: Region>(r: &R, c: &Cell) -> bool {
+    pub fn region_no_intersect_no_vertex<R: Region + ?Sized>(r: &R, c: &Cell) -> bool {
         r.intersects_cell(c) || (0..4).all(|k| !r.contains_point(&c.vertex(CellVertex::ALL[k])))
     }
 
     /// `cell_union_bound()` covers the region's bounding cap center if non-empty.
-    pub fn region_cell_union_bound_non_empty<R: Region>(r: &R) -> bool {
+    pub fn region_cell_union_bound_non_empty<R: Region + ?Sized>(r: &R) -> bool {
         let bound = r.cell_union_bound();
         // Either the cover is non-empty or the region is trivially empty.
         !bound.is_empty() || r.cap_bound().is_empty()
@@ -591,17 +742,58 @@ mod prop {
     /// Every cell the region contains is covered by its covering bound: some id of
     /// `cell_union_bound()` contains the cell's id. The Kani twin is
     /// `verify/src/laws.rs` (`laws::region::covering_covers`, spec 004 P-CCNT-03).
-    pub fn region_cell_union_bound_covers<R: Region>(r: &R, c: &Cell) -> bool {
+    pub fn region_cell_union_bound_covers<R: Region + ?Sized>(r: &R, c: &Cell) -> bool {
         !r.contains_cell(c) || r.cell_union_bound().iter().any(|id| id.contains(c.id()))
     }
 
     /// Querying twice is deterministic.
-    pub fn region_deterministic<R: Region>(r: &R, p: Point) -> bool {
+    pub fn region_deterministic<R: Region + ?Sized>(r: &R, p: Point) -> bool {
         let a = r.contains_point(&p);
         let b = r.contains_point(&p);
         let c = r.cap_bound();
         let d = r.cap_bound();
         a == b && c == d
+    }
+
+    /// A covering contains the region's points: some cell of it contains the point, boundaries
+    /// included (spec 017, FR-010).
+    pub fn region_covering_by_coverer_contains_point(
+        r: &dyn Region,
+        coverer: &RegionCoverer,
+        points: &[Point],
+    ) -> bool {
+        let covering = coverer.covering(r);
+        points.iter().filter(|p| r.contains_point(p)).all(|&p| {
+            let ids = covering.cell_ids();
+            ids.iter()
+                .any(|&id| Cell::from_cell_id(id).contains_point(p))
+        })
+    }
+
+    /// An interior covering lies inside the region: the region contains sampled points of each of
+    /// its cells (spec 017, FR-010). It asks `contains_point`, not `contains_cell`, which the
+    /// covering was made with. The points are centres of cells inside, not on the boundary.
+    pub fn region_interior_covering_lies_inside(
+        r: &dyn Region,
+        coverer: &RegionCoverer,
+        samples: &[u8],
+    ) -> bool {
+        let covering = coverer.interior_covering(r);
+        covering.cell_ids().iter().all(|&id| {
+            let mut inner = id;
+            r.contains_point(&id.to_point())
+                && samples.iter().all(|&k| {
+                    if !inner.is_leaf() {
+                        inner = inner.children()[usize::from(k % 4)];
+                    }
+                    r.contains_point(&inner.to_point())
+                })
+        })
+    }
+
+    /// `may_contain_cells() == false` implies that no cell is contained (spec 017, FR-017).
+    pub fn region_without_cells_contains_none(r: &dyn Region, cells: &[Cell]) -> bool {
+        r.may_contain_cells() || !cells.iter().any(|c| r.contains_cell(c))
     }
 
     // ---- Shape invariants -----------------------------------------------
@@ -1402,6 +1594,212 @@ fn region_union_mixed_deterministic(
     let ru = generators::region_union(a, b);
     let p = generators::safe_point(p_lat, p_lng);
     prop::region_deterministic(&ru, p)
+}
+
+// Spec 017, FR-010: laws for all 12 types at once, on regions of all sizes. A failure names the
+// type.
+
+/// The laws of a region's bounds and point test.
+#[quickcheck]
+fn region_bounds_contain_points_all_types(seed: u64) {
+    generators::for_each_region(seed, |s| {
+        for &p in &s.points {
+            // `Cell::contains_point` accepts points up to 5/3 ε outside the cell, which its bounds
+            // do not cover (UPSTREAM.md, U-017). No random point is that close to an edge.
+            assert!(
+                prop::region_cap_bound_contains_point(s.region, p),
+                "{}: cap",
+                s.kind
+            );
+            assert!(
+                prop::region_rect_bound_contains_point(s.region, p),
+                "{}: rect",
+                s.kind
+            );
+            assert!(
+                prop::region_covering_contains_point_closed(s.region, p),
+                "{}: cells",
+                s.kind
+            );
+            // By leaf, this is not a law for points on the boundary of a closed region, such as a
+            // cell's vertex, whose leaf can lie outside. No random point is on a boundary, except
+            // the `PointRegion`'s own, and its bound includes the leaf's neighbours.
+            assert!(
+                prop::region_covering_contains_point(s.region, p),
+                "{}: leaf",
+                s.kind
+            );
+            assert!(prop::region_deterministic(s.region, p), "{}", s.kind);
+        }
+        assert!(
+            prop::region_cell_union_bound_non_empty(s.region),
+            "{}",
+            s.kind
+        );
+    });
+}
+
+/// The laws of a region's cell tests.
+#[quickcheck]
+fn region_cell_tests_agree_all_types(seed: u64) {
+    generators::for_each_region(seed, |s| {
+        for c in &s.cells {
+            let context = || format!("{}: {:?}", s.kind, c.id());
+            assert!(
+                prop::region_contains_implies_intersects(s.region, c),
+                "{}",
+                context()
+            );
+            assert!(
+                prop::region_non_intersect_implies_no_contained_center(s.region, c),
+                "{}",
+                context()
+            );
+            assert!(
+                prop::region_cell_union_bound_covers(s.region, c),
+                "{}",
+                context()
+            );
+            // Not a law for `Cell` and `CellUnion`: they test cells by id, so a neighbour does not
+            // intersect, though the two share vertices.
+            if !matches!(s.kind, "Cell" | "CellUnion") {
+                assert!(
+                    prop::region_no_intersect_no_vertex(s.region, c),
+                    "{}",
+                    context()
+                );
+            }
+        }
+    });
+}
+
+#[quickcheck]
+fn region_covering_contains_points_all_types(seed: u64) {
+    generators::for_each_region(seed, |s| {
+        assert!(
+            prop::region_covering_by_coverer_contains_point(s.region, &s.coverer, &s.points),
+            "{}: a point of the region is outside its covering",
+            s.kind
+        );
+        assert!(
+            s.points
+                .iter()
+                .all(|&p| prop::region_covering_contains_point_closed(s.region, p)),
+            "{}: a point of the region is outside its cell bound",
+            s.kind
+        );
+    });
+}
+
+/// Spec 017, FR-017. The polyline is the only one of the 12 that promises it.
+#[quickcheck]
+fn region_may_contain_cells_all_types(seed: u64) {
+    generators::for_each_region(seed, |s| {
+        assert_eq!(s.region.may_contain_cells(), s.kind != "Polyline");
+        assert!(
+            prop::region_without_cells_contains_none(s.region, &s.cells),
+            "{}",
+            s.kind
+        );
+    });
+}
+
+#[quickcheck]
+fn region_interior_covering_lies_inside_all_types(seed: u64, samples: Vec<u8>) {
+    let samples = &samples[..samples.len().min(6)];
+    generators::for_each_region(seed, |s| {
+        assert!(
+            prop::region_interior_covering_lies_inside(s.region, &s.coverer, samples),
+            "{}: a cell of the interior covering has a point outside the region",
+            s.kind
+        );
+    });
+}
+
+/// One shape has the same cells as a `Loop`, a `Polygon` and an index (spec 017, FR-011).
+#[quickcheck]
+fn region_loop_polygon_and_index_agree(seed: u64) {
+    let rng = &mut StdRng::seed_from_u64(seed);
+    let center = make_latlng(rng.r#gen(), rng.r#gen()).to_point();
+    let radius = 10.0_f64.powf(rng.gen_range(-5.0..-0.3));
+    let n = rng.gen_range(3..60);
+    let shape = Loop::new(generators::star(rng, center, radius, n));
+    let polygon = Polygon::from_loops(vec![shape.clone()]);
+    let mut index = ShapeIndex::new();
+    index.add(Box::new(LaxPolygon::from_loops(&[shape.vertices()])));
+    index.build();
+    let regions: [&dyn Region; 3] = [&shape, &polygon, &ShapeIndexRegion::new(&index)];
+    let base = (-radius.log2()) as u8;
+    for _ in 0..40 {
+        let (distance, angle) = (rng.gen_range(0.0..1.6), rng.gen_range(0.0..6.3));
+        let p = generators::offset(center, distance * radius, angle);
+        let level = Level::new((base + rng.gen_range(0..7)).min(30));
+        let cell = Cell::from_cell_id(CellId::from_point(&p).parent_at_level(level));
+        let contains = regions.map(|r| r.contains_cell(&cell));
+        let intersects = regions.map(|r| r.intersects_cell(&cell));
+        assert!(
+            contains == [contains[0]; 3],
+            "{:?}: {contains:?}",
+            cell.id()
+        );
+        assert!(
+            intersects == [intersects[0]; 3],
+            "{:?}: {intersects:?}",
+            cell.id()
+        );
+    }
+}
+
+/// The crossings found through two indexes are those of a search of all pairs of edges (spec 017,
+/// FR-018). Some were lost, and polygon operations were wrong.
+#[quickcheck]
+fn crossing_edge_pairs_match_a_search_of_all_pairs(seed: u64) {
+    let rng = &mut StdRng::seed_from_u64(seed);
+    let center = make_latlng(rng.r#gen(), rng.r#gen()).to_point();
+    let radius = 10.0_f64.powf(rng.gen_range(-5.0..-0.3));
+    let second = radius * 10.0_f64.powf(rng.gen_range(-1.5..0.0));
+    let near = generators::offset(
+        center,
+        radius * rng.gen_range(0.0..1.2),
+        rng.gen_range(0.0..6.3),
+    );
+    let sizes = [rng.gen_range(3..50), rng.gen_range(3..50)];
+    let mut a = generators::star(rng, center, radius, sizes[0]);
+    let b = generators::star(rng, near, second, sizes[1]);
+    if rng.r#gen() {
+        a[0] = b[0]; // a shared vertex
+    }
+    let index = |v: &[Point]| {
+        let mut index = ShapeIndex::new();
+        index.add(Box::new(LaxPolygon::from_loops(&[v])));
+        index.build();
+        index
+    };
+    for (kind, wanted) in [
+        (
+            CrossingType::All,
+            &[Crossing::Cross, Crossing::MaybeCross][..],
+        ),
+        (CrossingType::Interior, &[Crossing::Cross]),
+    ] {
+        let mut found = BTreeSet::new();
+        let flow = visit_crossing_edge_pairs_ab(&index(&a), &index(&b), kind, &mut |x, y, _| {
+            found.insert((x.id.edge_id, y.id.edge_id));
+            ControlFlow::Continue(())
+        });
+        assert!(flow.is_continue());
+        let edge = |v: &[Point], i: usize| (v[i], v[(i + 1) % v.len()]);
+        let mut all = BTreeSet::new();
+        for i in 0..a.len() {
+            for j in 0..b.len() {
+                let ((a0, a1), (b0, b1)) = (edge(&a, i), edge(&b, j));
+                if wanted.contains(&crossing_sign(a0, a1, b0, b1)) {
+                    all.insert((i as i32, j as i32));
+                }
+            }
+        }
+        assert_eq!(found, all, "{kind:?}");
+    }
 }
 
 // ─── 4b. Shape ──────────────────────────────────────────────────────
