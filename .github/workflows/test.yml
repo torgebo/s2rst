@@ -29,6 +29,9 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      # Before anything else: the other steps update an outdated lock file without a word.
+      - name: lock files agree with the manifests
+        run: make lock-check
       - name: cargo check (workspace, all features)
         run: make check
       - name: rustfmt --check

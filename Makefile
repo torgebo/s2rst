@@ -8,6 +8,21 @@ help: ## Show this help (the default target)
 check: ## Type-check the whole workspace (all features)
 	cargo check --workspace --all-features
 
+# Every committed lock file but those of finished experiments (specs/*/probe). verify/,
+# verify/deductive/ and fuzz/ are workspaces of their own, so a release updates only the root's.
+LOCKS = $(shell git ls-files '*Cargo.lock' ':!specs')
+
+.PHONY: lock-check
+lock-check: ## Check that every Cargo.lock agrees with its Cargo.toml files
+	@bad=; for lock in $(LOCKS); do \
+		cargo metadata --locked --format-version 1 --manifest-path $${lock%.lock}.toml > /dev/null || bad="$$bad $$lock"; \
+	done; \
+	if [ -n "$$bad" ]; then echo "lock-check: out of date:$$bad (make lock-update)" >&2; exit 1; fi
+
+.PHONY: lock-update
+lock-update: ## Bring every Cargo.lock in line with its Cargo.toml files, changing nothing else
+	@for lock in $(LOCKS); do cargo update --workspace --manifest-path $${lock%.lock}.toml || exit 1; done
+
 .PHONY: fmt-check
 fmt-check: ## Check Rust formatting without modifying files (cargo fmt --check)
 	cargo fmt --check
@@ -25,7 +40,8 @@ doc: ## Build the s2rst API docs, warnings as errors
 	RUSTDOCFLAGS="-D warnings" cargo doc -p s2rst --all-features --no-deps
 
 .PHONY: test
-test: ## Run the full local verification suite (check, fmt, clippy, core/python/wasm tests, docs, cargo-deny)
+test: ## Run the full local verification suite (lock files, check, fmt, clippy, core/python/wasm tests, docs, cargo-deny)
+	$(MAKE) lock-check
 	$(MAKE) check
 	$(MAKE) fmt-check
 	$(MAKE) clippy
