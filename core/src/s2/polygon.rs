@@ -26,7 +26,7 @@ use crate::s2::polyline::Polyline;
 use crate::s2::shape::{Chain, ChainPosition, Dimension, Edge, ReferencePoint, Shape};
 use crate::s2::shape_index::ShapeIndex;
 use crate::s2::shape_index_region::ShapeIndexRegion;
-use crate::s2::{Cap, Cell, CellId, Loop, Point, Rect, Region};
+use crate::s2::{Cap, Cell, CellId, CellVertex, Loop, Point, Rect, Region};
 use std::collections::BinaryHeap;
 
 /// A multi-loop polygon on the unit sphere.
@@ -1548,11 +1548,48 @@ impl Region for Polygon {
     }
 
     fn contains_cell(&self, cell: &Cell) -> bool {
-        ShapeIndexRegion::new(&self.index).contains_cell(cell)
+        CellVertex::ALL
+            .into_iter()
+            .all(|v| self.contains_point(&cell.vertex(v)))
     }
 
     fn intersects_cell(&self, cell: &Cell) -> bool {
-        ShapeIndexRegion::new(&self.index).intersects_cell(cell)
+        if !self.bound.intersects(cell.rect_bound()) {
+            return false;
+        }
+        // Check if any cell vertex is inside the polygon.
+        for &v in &CellVertex::ALL {
+            if self.contains_point(&cell.vertex(v)) {
+                return true;
+            }
+        }
+        // Check if any polygon vertex is inside the cell.
+        for l in &self.loops {
+            for i in 0..l.num_vertices() {
+                if cell.contains_point(&l.vertex(i)) {
+                    return true;
+                }
+            }
+        }
+        // Check if any polygon edge crosses any cell edge.
+        let cell_vertices: [Point; 4] = CellVertex::ALL.map(|v| cell.vertex(v));
+        for l in &self.loops {
+            for i in 0..l.num_vertices() {
+                let a = l.vertex(i);
+                let b = l.vertex(i + 1);
+                for j in 0..4 {
+                    if edge_crossings::edge_or_vertex_crossing(
+                        a,
+                        b,
+                        cell_vertices[j],
+                        cell_vertices[(j + 1) % 4],
+                    ) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
     }
 
     fn contains_point(&self, p: &Point) -> bool {

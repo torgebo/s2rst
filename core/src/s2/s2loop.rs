@@ -36,7 +36,6 @@ use crate::s2::point_measures;
 use crate::s2::predicates;
 use crate::s2::shape::{Chain, ChainPosition, Dimension, Edge, ReferencePoint, Shape};
 use crate::s2::shape_index::{RangeIterator, ShapeIndex};
-use crate::s2::shape_index_region::ShapeIndexRegion;
 use crate::s2::wedge_relations;
 use crate::s2::{Cap, Cell, CellId, Point, Rect, Region};
 use std::collections::HashSet;
@@ -1461,11 +1460,43 @@ impl Region for Loop {
     }
 
     fn contains_cell(&self, cell: &Cell) -> bool {
-        ShapeIndexRegion::new(&self.index).contains_cell(cell)
+        // A loop contains a cell if it contains all four vertices.
+        CellVertex::ALL
+            .into_iter()
+            .all(|v| self.contains_point(&cell.vertex(v)))
     }
 
     fn intersects_cell(&self, cell: &Cell) -> bool {
-        ShapeIndexRegion::new(&self.index).intersects_cell(cell)
+        // Quick rejection via bounding rect.
+        if !self.bound.intersects(cell.rect_bound()) {
+            return false;
+        }
+        // Check if any cell vertex is inside the loop.
+        for &v in &CellVertex::ALL {
+            if self.contains_point(&cell.vertex(v)) {
+                return true;
+            }
+        }
+        // Check if any loop vertex is inside the cell.
+        for v in &self.vertices {
+            if cell.contains_point(v) {
+                return true;
+            }
+        }
+        // Check edge crossings.
+        let n = self.vertices.len();
+        for &j in &CellVertex::ALL {
+            let cell_a = cell.vertex(j);
+            let cell_b = cell.vertex(j.next());
+            let mut crosser = EdgeCrosser::new(cell_a, cell_b);
+            for i in 0..n {
+                let next = (i + 1) % n;
+                if crosser.edge_or_vertex_crossing(self.vertices[i], self.vertices[next]) {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     fn contains_point(&self, p: &Point) -> bool {
