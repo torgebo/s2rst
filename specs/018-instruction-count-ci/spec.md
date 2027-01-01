@@ -4,7 +4,7 @@
 
 **Created**: 2027-01-01
 
-**Status**: Implemented; the first runs on GitHub passed; SC-007 is open, and SC-005 holds except for waiting times (research R5)
+**Status**: Implemented; the first runs on GitHub passed; all criteria are met, except that the jobs of other checks wait longer for a machine (SC-005, research R5)
 
 **Input**: User description: "Add the instruction count performance jobs to CI"
 
