@@ -104,7 +104,7 @@ mod random_regions_tests {
     use crate::s2::testing::{check_covering, make_regular_points, random_cap, skewed_int};
     use crate::s2::{Cell, Loop, Polygon};
     use rand::rngs::StdRng;
-    use rand::{Rng, SeedableRng};
+    use rand::{RngExt, SeedableRng};
 
     fn check_options(rc: &RegionCoverer, covering: &CellUnion) {
         let ids = covering.cell_ids();
@@ -152,12 +152,12 @@ mod random_regions_tests {
     fn coverings_of_random_regions_are_valid() {
         let mut rng = StdRng::seed_from_u64(17);
         for i in 0..400 {
-            let min_level = rng.gen_range(0..=30);
+            let min_level = rng.random_range(0..=30);
             let mut rc = RegionCoverer::new()
                 .min_level(Level::new(min_level))
-                .max_level(Level::new(rng.gen_range(min_level..=30)))
+                .max_level(Level::new(rng.random_range(min_level..=30)))
                 .max_cells(skewed_int(&mut rng, 10) as usize);
-            rc.level_mod = LevelMod::new(rng.gen_range(1..=3));
+            rc.level_mod = LevelMod::new(rng.random_range(1..=3));
 
             let area = Cell::average_area_for_level;
             let max_area = (3.0 * rc.max_cells as f64 + 1.0) * area(rc.min_level);
@@ -170,7 +170,7 @@ mod random_regions_tests {
             let radius = cap.angle_radius();
             if (1e-7..1.5).contains(&radius.radians()) {
                 let ring = |r, n| Loop::new(make_regular_points(cap.center(), radius * r, n));
-                let shell = ring(1.0, rng.gen_range(3..30));
+                let shell = ring(1.0, rng.random_range(3..30));
                 if i % 2 == 0 {
                     check_region(&rc, &shell);
                 } else {

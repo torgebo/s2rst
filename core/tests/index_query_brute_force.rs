@@ -5,7 +5,7 @@
 //! index has (specs/017-region-covering-parity, FR-008).
 
 use rand::rngs::StdRng;
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use s2rst::s1::ChordAngle;
 use s2rst::s2::closest_edge_query::{ClosestEdgeQuery, PointTarget};
 use s2rst::s2::contains_point_query::{ContainsPointQuery, VertexModel};
@@ -15,7 +15,7 @@ use s2rst::s2::{LatLng, Loop, Point};
 
 /// A star-shaped loop of `n` vertices around (`lat`, `lng`), all in degrees.
 fn star(rng: &mut StdRng, lat: f64, lng: f64, radius: f64, n: usize) -> Loop {
-    let phase = rng.gen_range(0.0..std::f64::consts::TAU);
+    let phase = rng.random_range(0.0..std::f64::consts::TAU);
     let vertices = (0..n).map(|i| {
         let a = std::f64::consts::TAU * i as f64 / n as f64;
         let r = radius * (1.0 + 0.3 * (5.0 * a + phase).sin());
@@ -35,9 +35,12 @@ fn min_edge_distance(l: &Loop, p: Point) -> ChordAngle {
 fn index_queries_match_a_search_of_all_edges() {
     let mut rng = StdRng::seed_from_u64(17);
     for _ in 0..300 {
-        let radius = 10.0_f64.powf(rng.gen_range(-4.0..1.4));
-        let (lat, lng) = (rng.gen_range(-50.0..50.0), rng.gen_range(-170.0..170.0));
-        let n = rng.gen_range(3..60);
+        let radius = 10.0_f64.powf(rng.random_range(-4.0..1.4));
+        let (lat, lng) = (
+            rng.random_range(-50.0..50.0),
+            rng.random_range(-170.0..170.0),
+        );
+        let n = rng.random_range(3..60);
         let l = star(&mut rng, lat, lng, radius, n);
         let mut index = ShapeIndex::new();
         index.add(Box::new(l.clone()));
@@ -46,10 +49,13 @@ fn index_queries_match_a_search_of_all_edges() {
         let closest = ClosestEdgeQuery::new(&index);
         for i in 0..20 {
             let p = if i == 0 {
-                LatLng::from_degrees(rng.gen_range(-90.0..90.0), rng.gen_range(-180.0..180.0))
-                    .to_point()
+                LatLng::from_degrees(
+                    rng.random_range(-90.0..90.0),
+                    rng.random_range(-180.0..180.0),
+                )
+                .to_point()
             } else {
-                let mut offset = || rng.gen_range(-2.0 * radius..2.0 * radius);
+                let mut offset = || rng.random_range(-2.0 * radius..2.0 * radius);
                 LatLng::from_degrees(lat + offset(), lng + offset()).to_point()
             };
             let inside = l.brute_force_contains_point(p);

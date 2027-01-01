@@ -500,19 +500,19 @@ fn polygon_shape_impls_agree_edge_for_edge() {
 #[test]
 fn shape_contract_holds_for_randomized_polygons_with_holes() {
     use rand::rngs::StdRng;
-    use rand::{Rng, SeedableRng};
+    use rand::{RngExt, SeedableRng};
     let mut rng = StdRng::seed_from_u64(0x5333_7001);
     for _ in 0..50 {
-        let lat0 = f64::from(rng.gen_range(-40..20i32));
-        let lng0 = f64::from(rng.gen_range(-60..40i32));
-        let h = f64::from(rng.gen_range(12..28i32));
-        let w = f64::from(rng.gen_range(12..28i32));
+        let lat0 = f64::from(rng.random_range(-40..20i32));
+        let lng0 = f64::from(rng.random_range(-60..40i32));
+        let h = f64::from(rng.random_range(12..28i32));
+        let w = f64::from(rng.random_range(12..28i32));
         let mut loops = vec![rect_loop(lat0, lng0, lat0 + h, lng0 + w)];
 
-        let num_holes = rng.gen_range(0..=2u32);
+        let num_holes = rng.random_range(0..=2u32);
         if num_holes >= 1 {
             // First hole in the SW quadrant of the shell interior.
-            let s = f64::from(rng.gen_range(2..5i32));
+            let s = f64::from(rng.random_range(2..5i32));
             loops.push(rect_loop(
                 lat0 + 1.0,
                 lng0 + 1.0,
@@ -522,7 +522,7 @@ fn shape_contract_holds_for_randomized_polygons_with_holes() {
         }
         if num_holes == 2 {
             // Second hole in the NE quadrant, disjoint from the first.
-            let s = f64::from(rng.gen_range(2..5i32));
+            let s = f64::from(rng.random_range(2..5i32));
             loops.push(rect_loop(
                 lat0 + h - 1.0 - s,
                 lng0 + w - 1.0 - s,
@@ -550,22 +550,22 @@ fn shape_contract_holds_for_randomized_polygons_with_holes() {
 fn intersection_with_container_preserves_polygon_exactly() {
     use crate::s2::text_format::polygon_to_string;
     use rand::rngs::StdRng;
-    use rand::{Rng, SeedableRng};
+    use rand::{RngExt, SeedableRng};
     let mut rng = StdRng::seed_from_u64(0x1337_c0de);
 
     let container = rect_polygon(-40.0, -60.0, 40.0, 60.0);
     for _ in 0..40 {
-        let lat0 = f64::from(rng.gen_range(-30..0i32));
-        let lng0 = f64::from(rng.gen_range(-50..20i32));
-        let h = f64::from(rng.gen_range(10..25i32));
-        let w = f64::from(rng.gen_range(10..25i32));
+        let lat0 = f64::from(rng.random_range(-30..0i32));
+        let lng0 = f64::from(rng.random_range(-50..20i32));
+        let h = f64::from(rng.random_range(10..25i32));
+        let w = f64::from(rng.random_range(10..25i32));
         let mut loops = vec![rect_loop(lat0, lng0, lat0 + h, lng0 + w)];
         // Up to two holes with distinct sizes (keeps loop ordering by area
         // deterministic).
-        if rng.gen_bool(0.8) {
+        if rng.random_bool(0.8) {
             loops.push(rect_loop(lat0 + 1.0, lng0 + 1.0, lat0 + 4.0, lng0 + 5.0));
         }
-        if rng.gen_bool(0.5) {
+        if rng.random_bool(0.5) {
             loops.push(rect_loop(
                 lat0 + h - 3.0,
                 lng0 + w - 3.0,
@@ -593,22 +593,22 @@ fn intersection_with_container_preserves_polygon_exactly() {
 #[test]
 fn boolean_ops_on_near_degenerate_slivers_uphold_invariants() {
     use rand::rngs::StdRng;
-    use rand::{Rng, SeedableRng};
+    use rand::{RngExt, SeedableRng};
     let mut rng = StdRng::seed_from_u64(0xde9e_4e7a);
 
     for iter in 0..150 {
         // Random base point and tangent frame.
         let base = LatLng::from_degrees(
-            rng.gen_range(-80.0..80.0f64),
-            rng.gen_range(-179.0..179.0f64),
+            rng.random_range(-80.0..80.0f64),
+            rng.random_range(-179.0..179.0f64),
         )
         .to_point();
         let e1 = crate::s2::ortho(base).0.normalize();
         let e2 = base.0.cross(e1).normalize();
 
         // A thin sliver triangle: long direction s, thin direction t.
-        let s = 10f64.powf(rng.gen_range(-7.0..-4.0f64));
-        let t = s * 10f64.powf(rng.gen_range(-8.0..-2.0f64));
+        let s = 10f64.powf(rng.random_range(-7.0..-4.0f64));
+        let t = s * 10f64.powf(rng.random_range(-8.0..-2.0f64));
         let sliver = |dx: f64, dy: f64| {
             let mk = |a: f64, b: f64| {
                 let v = base.0 + e1 * (a + dx) + e2 * (b + dy);
@@ -619,7 +619,7 @@ fn boolean_ops_on_near_degenerate_slivers_uphold_invariants() {
 
         // Second sliver: nearly coincident with the first — offset by a few
         // ULP-scale increments, mimicking the regression inputs.
-        let jitter = 10f64.powf(rng.gen_range(-15.5..-13.0f64));
+        let jitter = 10f64.powf(rng.random_range(-15.5..-13.0f64));
         let a = Polygon::from_loops(vec![sliver(0.0, 0.0)]);
         let b = Polygon::from_loops(vec![sliver(jitter, -jitter)]);
 
@@ -652,24 +652,24 @@ fn interior_covering_avoids_a_small_hole() {
     use crate::s2::region_coverer::RegionCoverer;
     use crate::s2::testing::{make_regular_points, random_point, sample_point_from_cap};
     use rand::rngs::StdRng;
-    use rand::{Rng, SeedableRng};
+    use rand::{RngExt, SeedableRng};
 
     let mut rng = StdRng::seed_from_u64(17);
     let mut with_cells = 0;
     for case in 0..1000 {
         let center = random_point(&mut rng);
-        let radius = 10.0_f64.powf(rng.gen_range(-4.0..-0.3));
+        let radius = 10.0_f64.powf(rng.random_range(-4.0..-0.3));
         let near = Cap::from_center_angle(center, Angle::from_radians(0.5 * radius));
         let hole_center = sample_point_from_cap(&mut rng, &near);
-        let hole_radius = radius * 10.0_f64.powf(rng.gen_range(-4.0..-2.0));
+        let hole_radius = radius * 10.0_f64.powf(rng.random_range(-4.0..-2.0));
         let ring = |c, r, n| Loop::new(make_regular_points(c, Angle::from_radians(r), n));
         let hole = ring(hole_center, hole_radius, 8);
-        let shell = ring(center, radius, rng.gen_range(8..40));
+        let shell = ring(center, radius, rng.random_range(8..40));
         let polygon = Polygon::from_loops(vec![shell, hole.clone()]);
         assert_eq!(polygon.num_loops(), 2);
 
         let covering = RegionCoverer::new()
-            .max_cells(rng.gen_range(8..40))
+            .max_cells(rng.random_range(8..40))
             .interior_covering(&polygon);
         with_cells += usize::from(!covering.is_empty());
         for &id in covering.cell_ids() {
@@ -723,14 +723,14 @@ fn square(lat: f64, lng: f64, half: f64) -> Loop {
 fn loops_are_in_depth_first_order() {
     use rand::rngs::StdRng;
     use rand::seq::SliceRandom;
-    use rand::{Rng, SeedableRng};
+    use rand::{RngExt, SeedableRng};
 
     fn nest(rng: &mut StdRng, at: (f64, f64), half: f64, levels: u32, out: &mut Vec<Loop>) {
         out.push(square(at.0, at.1, half));
         if levels > 0 {
-            for side in [-0.45, 0.45].into_iter().take(rng.gen_range(0..3)) {
+            for side in [-0.45, 0.45].into_iter().take(rng.random_range(0..3)) {
                 let at = (at.0 + side * half, at.1 + side * half);
-                let half = half * rng.gen_range(0.2..0.4);
+                let half = half * rng.random_range(0.2..0.4);
                 nest(rng, at, half, levels - 1, out);
             }
         }
@@ -739,8 +739,8 @@ fn loops_are_in_depth_first_order() {
     let mut rng = StdRng::seed_from_u64(17);
     for _ in 0..500 {
         let mut loops = Vec::new();
-        for i in 0..rng.gen_range(1..5) {
-            let (half, levels) = (rng.gen_range(2.0..7.0), rng.gen_range(0..4));
+        for i in 0..rng.random_range(1..5) {
+            let (half, levels) = (rng.random_range(2.0..7.0), rng.random_range(0..4));
             nest(
                 &mut rng,
                 (0.0, 20.0 * f64::from(i)),
@@ -750,7 +750,7 @@ fn loops_are_in_depth_first_order() {
             );
         }
         let n = loops.len();
-        loops.extend((0..rng.gen_range(0..3)).map(|_| Loop::empty()));
+        loops.extend((0..rng.random_range(0..3)).map(|_| Loop::empty()));
         loops.shuffle(&mut rng);
         let polygon = Polygon::from_loops(loops);
         assert_eq!(polygon.num_loops(), n);

@@ -3,6 +3,16 @@
 Changes that users of `s2rst` need to know about, newest first. The entries start with 0.6.0; for
 earlier releases, see the git history.
 
+## Unreleased
+
+Dependencies are at their latest releases. Nothing changes in the interface or in the results.
+
+### Changed
+
+- The library now needs `num-bigint` 0.5 instead of 0.4. None of its types are in the public interface,
+  and a serialised `ExactFloat` looks the same as before. A project that uses `num-bigint` 0.4 itself
+  gets both versions until it upgrades.
+
 ## 0.6.0 (2027-01-01)
 
 Coverings, bounds and cell tests of all 12 region types now give the same cells as Google's C++

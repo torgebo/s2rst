@@ -1579,14 +1579,14 @@ mod quickcheck_tests {
         // C++ IJtoSTtoIJRoundtripRandom: for each leaf cell i, a random s in
         // [s_min, s_max) should round-trip back to i.
         use rand::rngs::StdRng;
-        use rand::{Rng, SeedableRng};
+        use rand::{RngExt, SeedableRng};
         let mut rng = StdRng::seed_from_u64(42);
         for _ in 0..1000 {
-            let i = (rng.r#gen::<u32>() % LIMIT_IJ as u32) as i32;
+            let i = (rng.random::<u32>() % LIMIT_IJ as u32) as i32;
             let s_min = ij_to_st_min(i);
             let s_max = ij_to_st_min(i + 1);
             // Random s in [s_min, s_max).
-            let t: f64 = rng.r#gen();
+            let t: f64 = rng.random();
             let s = s_min + t * (s_max - s_min);
             let s = s.min(f64::from_bits(s_max.to_bits() - 1)); // < s_max
             assert_eq!(st_to_ij(s), i, "s={s}, i={i}");

@@ -196,7 +196,7 @@ mod tests {
         // random segments should have centroid near the origin.
         use crate::s2::testing::random_frame;
         use rand::rngs::StdRng;
-        use rand::{Rng, SeedableRng};
+        use rand::{RngExt, SeedableRng};
 
         let mut rng = StdRng::seed_from_u64(42);
         for _ in 0..100 {
@@ -208,7 +208,7 @@ mod tests {
                 let v1 = Point(x.0 * theta.cos() + y.0 * theta.sin());
                 centroid = centroid + edge_true_centroid(v0, v1).0;
                 v0 = v1;
-                theta += rng.r#gen::<f64>().powf(10.0);
+                theta += rng.random::<f64>().powf(10.0);
             }
             // Close the circle.
             centroid = centroid + edge_true_centroid(v0, x).0;

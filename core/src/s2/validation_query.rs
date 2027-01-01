@@ -1715,7 +1715,7 @@ mod tests {
         // Generate concentric loops and swap vertices to create crossings.
         use crate::s1;
         use crate::s2::testing::{make_regular_points, random_point};
-        use rand::Rng;
+        use rand::RngExt;
         use rand::SeedableRng;
 
         let mut rng = rand::rngs::StdRng::seed_from_u64(0xDEAD_BEEF);
@@ -1723,7 +1723,7 @@ mod tests {
 
         for _ in 0..num_iters {
             let center = random_point(&mut rng);
-            let num_vertices = 4 + rng.gen_range(0..10);
+            let num_vertices = 4 + rng.random_range(0..10);
 
             // Create two concentric loops with decreasing radii.
             let loop0 = make_regular_points(center, s1::Angle::from_degrees(80.0), num_vertices);
@@ -1733,11 +1733,11 @@ mod tests {
             let mut loop1 = loop1;
 
             // Swap one vertex to create a crossing.
-            let i = rng.gen_range(0..num_vertices);
+            let i = rng.random_range(0..num_vertices);
             std::mem::swap(&mut loop0[i], &mut loop1[i]);
 
             // Optionally also copy adjacent vertices for vertex-crossing.
-            if rng.r#gen::<bool>() {
+            if rng.random::<bool>() {
                 let n = num_vertices;
                 loop0[(i + 1) % n] = loop1[(i + 1) % n];
                 loop0[(i + n - 1) % n] = loop1[(i + n - 1) % n];

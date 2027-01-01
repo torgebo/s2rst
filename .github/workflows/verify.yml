@@ -150,14 +150,14 @@ jobs:
         # `release` is the documented panics' release pass (`make verify-release`).
         suite: [cellid, union, decoding-vectors, decoding-links, decoding-codecs, decoding-fixed, values-cell, values-interval, values-real, values-rect, values-uvrect, values-point, values-chord, values-angle, values-cap, values-latlng, values-pointregion, values-unionfloat, values-adaptors, values-cellrect, release]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
       # `cargo kani setup` installs a pinned nightly toolchain and the Kani bundle;
       # ~/.kani/kani-<version>/toolchain is a symlink into ~/.rustup/toolchains/nightly-*.
       - name: Restore Kani
         id: kani-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/bin/cargo-kani
@@ -190,7 +190,7 @@ jobs:
           esac
       - name: Upload verification logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: verify-logs-${{ matrix.suite }}
           path: verify/target/run-verify/
@@ -200,10 +200,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      VERUS_VERSION: 0.2026.09.20.aef82ed
-      VERUS_TOOLCHAIN: 1.98.1
+      VERUS_VERSION: 0.2026.12.27.fb52791
+      VERUS_TOOLCHAIN: 1.100.1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
       - name: Install Verus's Rust toolchain
@@ -211,7 +211,7 @@ jobs:
       # The release archive unpacks to verus-x86-linux/, with its own Z3.
       - name: Restore Verus
         id: verus-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.verus
           key: verus-${{ env.VERUS_VERSION }}-${{ runner.os }}
@@ -229,7 +229,7 @@ jobs:
         run: make verify-deductive VERUS=$HOME/.verus/verus-x86-linux/verus MUTANTS=1
       - name: Upload Verus logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: verus-logs
           path: verify/deductive/target/run-verus/
@@ -327,12 +327,12 @@ jobs:
       # against it (specs 004–006), so their legs keep it.
       VERIFY_HARNESS_TIMEOUT: ${{ startsWith(matrix.part, 'values') && '60m' || '30m' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
       - name: Restore Kani
         id: kani-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/bin/cargo-kani
@@ -366,7 +366,7 @@ jobs:
           esac
       - name: Upload verification logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: verify-slow-logs-${{ matrix.part }}
           path: verify/target/run-verify/
@@ -398,12 +398,12 @@ jobs:
       # default of 30 minutes is too short for the weekly-tier mutants of specs 004–006.
       VERIFY_SLOW_HARNESS_TIMEOUT: 60m
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
       - name: Restore Kani
         id: kani-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/bin/cargo-kani
@@ -425,7 +425,7 @@ jobs:
         run: make verify-mutants M='M-${{ matrix.series }}*'
       - name: Upload mutant logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: verify-mutant-logs-${{ matrix.series }}
           path: verify/target/mutant-worktrees/*.log

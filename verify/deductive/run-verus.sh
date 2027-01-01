@@ -15,7 +15,7 @@
 #
 # Environment:
 #   VERUS          path to the verus binary (default: `verus` on PATH)
-#   VERUS_VERSION  the required release (default 0.2026.09.20.aef82ed)
+#   VERUS_VERSION  the required release (default 0.2026.12.27.fb52791)
 #   VERUS_MEM      address-space ceiling per Verus run (default 4G; G or M suffix)
 #   VERUS_RLIMIT   Verus's per-query resource limit (default 60)
 #
@@ -27,7 +27,7 @@ cd "$(dirname "$0")"
 
 modules=(varint fixed_width uint_vector cellid_vector string_vector)
 verus=${VERUS:-verus}
-want=${VERUS_VERSION:-0.2026.09.20.aef82ed}
+want=${VERUS_VERSION:-0.2026.12.27.fb52791}
 rlimit=${VERUS_RLIMIT:-60}
 log_dir=${VERUS_RUN_DIR:-target/run-verus}
 mkdir -p "$log_dir"

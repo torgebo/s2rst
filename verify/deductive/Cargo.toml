@@ -16,15 +16,15 @@ publish = false
 edition = "2024"
 
 [dependencies]
-# Pinned to the crates.io versions that match Verus 0.2026.09.20.aef82ed (research R0, R11).
-vstd = "=0.0.0-2026-09-20-0158"
-verus_builtin = "=0.0.0-2026-09-16-0054"
-verus_builtin_macros = "=0.0.0-2026-09-20-0158"
+# Pinned to the crates.io versions that match Verus 0.2026.12.27.fb52791 (research R0, R11; raised by spec 019).
+vstd = "=0.0.0-2026-12-27-0304"
+verus_builtin = "=0.0.0-2026-12-13-1030"
+verus_builtin_macros = "=0.0.0-2026-12-27-0304"
 
 [dev-dependencies]
 s2rst = { path = "../../core" }
 quickcheck = "1.0.3"
-syn = { version = "2", features = ["full", "visit", "extra-traits"] }
+syn = { version = "3", features = ["full", "visit", "extra-traits"] }
 quote = "1"
 proc-macro2 = "1"
 

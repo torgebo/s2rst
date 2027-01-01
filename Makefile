@@ -234,8 +234,8 @@ pgo: ## Run the 3-step Profile-Guided Optimization workflow on the wall benches 
 
 KANI_VERSION := 0.68.0
 # The Verus release of spec 003's deductive track (research R11), and its Rust toolchain.
-VERUS_VERSION := 0.2026.09.20.aef82ed
-VERUS_TOOLCHAIN := 1.98.1
+VERUS_VERSION := 0.2026.12.27.fb52791
+VERUS_TOOLCHAIN := 1.100.1
 VERUS ?= verus
 
 .PHONY: verify-kani-check

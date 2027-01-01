@@ -14,10 +14,11 @@
 //! and `build_10000_polyline_shapes` are the parallel-eligible polyline-only
 //! workloads.
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use s2rst::s2::polyline::Polyline;
 use s2rst::s2::shape_index::ShapeIndex;
 use s2rst::s2::{LatLng, Point};
+use std::hint::black_box;
 
 // Mirrors `make_zigzag_points` from `benches/shape_index.rs` so the wall
 // numbers compare 1:1 with the Gungraun bench.

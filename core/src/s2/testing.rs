@@ -26,7 +26,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use rand::Rng;
+use rand::RngExt;
 
 use crate::r3::Vector;
 use crate::s2::Face;
@@ -38,22 +38,22 @@ use crate::s2::shape_index::ShapeIndex;
 use crate::s2::{Cap, Cell, CellId, CellUnion, LatLng, Loop, Point, Polygon, Rect, Region};
 
 /// Returns a random unit-length point on the sphere.
-pub fn random_point(rng: &mut impl Rng) -> Point {
-    let x: f64 = rng.gen_range(-1.0..=1.0);
-    let y: f64 = rng.gen_range(-1.0..=1.0);
-    let z: f64 = rng.gen_range(-1.0..=1.0);
+pub fn random_point(rng: &mut impl RngExt) -> Point {
+    let x: f64 = rng.random_range(-1.0..=1.0);
+    let y: f64 = rng.random_range(-1.0..=1.0);
+    let z: f64 = rng.random_range(-1.0..=1.0);
     Point::from_coords(x, y, z)
 }
 
 /// Returns a right-handed coordinate frame (three orthonormal vectors).
-pub fn random_frame(rng: &mut impl Rng) -> (Point, Point, Point) {
+pub fn random_frame(rng: &mut impl RngExt) -> (Point, Point, Point) {
     let z = random_point(rng);
     frame_at(rng, z)
 }
 
 /// Given a unit-length z-axis, computes x- and y-axes such that (x, y, z)
 /// is a right-handed coordinate frame.
-pub fn frame_at(rng: &mut impl Rng, z: Point) -> (Point, Point, Point) {
+pub fn frame_at(rng: &mut impl RngExt, z: Point) -> (Point, Point, Point) {
     use crate::s2::edge_crossings::robust_cross_prod;
     let r = random_point(rng);
     let x = Point(robust_cross_prod(z, r).0.normalize());
@@ -66,11 +66,11 @@ pub fn frame_at(rng: &mut impl Rng, z: Point) -> (Point, Point, Point) {
 ///
 /// # Panics
 /// Panics if `min_area <= 0`, `max_area > 4*PI`, or `min_area > max_area`.
-pub fn random_cap(rng: &mut impl Rng, min_area: f64, max_area: f64) -> Cap {
+pub fn random_cap(rng: &mut impl RngExt, min_area: f64, max_area: f64) -> Cap {
     assert!(min_area > 0.0);
     assert!(max_area <= 4.0 * std::f64::consts::PI);
     assert!(min_area <= max_area);
-    let exponent: f64 = rng.gen_range(0.0..=1.0);
+    let exponent: f64 = rng.random_range(0.0..=1.0);
     let cap_area = max_area * (min_area / max_area).powf(exponent);
     Cap::from_center_area(random_point(rng), cap_area)
 }
@@ -80,12 +80,12 @@ pub fn random_cap(rng: &mut impl Rng, min_area: f64, max_area: f64) -> Cap {
 ///
 /// # Panics
 /// Panics if the cap is empty.
-pub fn sample_point_from_cap(rng: &mut impl Rng, cap: &Cap) -> Point {
+pub fn sample_point_from_cap(rng: &mut impl RngExt, cap: &Cap) -> Point {
     assert!(!cap.is_empty());
 
     let m = get_frame(cap.center());
-    let h: f64 = rng.gen_range(0.0..=cap.height());
-    let theta: f64 = rng.gen_range(0.0..(2.0 * std::f64::consts::PI));
+    let h: f64 = rng.random_range(0.0..=cap.height());
+    let theta: f64 = rng.random_range(0.0..(2.0 * std::f64::consts::PI));
     let r = (h * (2.0 - h)).sqrt();
     let p = Point(Vector::new(theta.cos() * r, theta.sin() * r, 1.0 - h).normalize());
     from_frame(&m, p)
@@ -93,15 +93,15 @@ pub fn sample_point_from_cap(rng: &mut impl Rng, cap: &Cap) -> Point {
 
 /// Returns a random cell id at the given level. The distribution is uniform
 /// over the space of cell ids, but only approximately uniform over the sphere.
-pub fn random_cell_id_at_level(rng: &mut impl Rng, level: Level) -> CellId {
-    let face: u8 = rng.gen_range(0..6);
-    let pos: u64 = rng.gen_range(0..(1u64 << (2 * u32::from(MAX_CELL_LEVEL) + 1)));
+pub fn random_cell_id_at_level(rng: &mut impl RngExt, level: Level) -> CellId {
+    let face: u8 = rng.random_range(0..6);
+    let pos: u64 = rng.random_range(0..(1u64 << (2 * u32::from(MAX_CELL_LEVEL) + 1)));
     CellId::from_face_pos_level(Face::from_u8(face), pos, level)
 }
 
 /// Returns a random cell id at a randomly chosen level.
-pub fn random_cell_id(rng: &mut impl Rng) -> CellId {
-    let level: u8 = rng.gen_range(0..=MAX_CELL_LEVEL);
+pub fn random_cell_id(rng: &mut impl RngExt) -> CellId {
+    let level: u8 = rng.random_range(0..=MAX_CELL_LEVEL);
     random_cell_id_at_level(rng, Level::new(level))
 }
 
@@ -112,10 +112,10 @@ pub fn random_cell_id(rng: &mut impl Rng) -> CellId {
 /// # Panics
 ///
 /// Panics if `max_log >= 32`.
-pub fn skewed_int(rng: &mut impl Rng, max_log: u32) -> u32 {
+pub fn skewed_int(rng: &mut impl RngExt, max_log: u32) -> u32 {
     assert!(max_log < 32);
-    let base: u32 = rng.gen_range(0..=max_log);
-    rng.gen_range(0..(1u32 << base))
+    let base: u32 = rng.random_range(0..=max_log);
+    rng.random_range(0..(1u32 << base))
 }
 
 /// Creates a polygon with `num_loops` concentric loops centered at `center`,
@@ -378,13 +378,13 @@ pub fn make_regular_points(
 pub fn add_fractal_loop_edges(
     cap: &Cap,
     num_edges: usize,
-    rng: &mut impl Rng,
+    rng: &mut impl RngExt,
     index: &mut crate::s2::shape_index::ShapeIndex,
 ) {
     use crate::r3::matrix::Matrix3x3;
     use crate::s2::fractal::S2Fractal;
     use crate::s2::lax_polygon::LaxPolygon;
-    let mut fractal = S2Fractal::new(rng.r#gen::<u64>());
+    let mut fractal = S2Fractal::new(rng.random::<u64>());
     fractal.level_for_approx_max_edges(num_edges as i32);
     fractal.set_fractal_dimension(1.5);
     let (x, y, z) = frame_at(rng, cap.center());

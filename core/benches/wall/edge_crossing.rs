@@ -11,7 +11,8 @@
 //! Input points and function calls MUST match the Gungraun benchmarks
 //! 1:1 so numbers are directly comparable.
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
+use std::hint::black_box;
 
 use s2rst::s2::Point;
 use s2rst::s2::edge_crosser::EdgeCrosser;

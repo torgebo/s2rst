@@ -23,8 +23,8 @@ trusted.
 
 ## Running
 
-From the repository root, with Verus 0.2026.09.20.aef82ed unpacked somewhere and Rust 1.98.1
-installed (`rustup toolchain install 1.98.1`):
+From the repository root, with Verus 0.2026.12.27.fb52791 unpacked somewhere and Rust 1.100.1
+installed (`rustup toolchain install 1.100.1`):
 
 ```sh
 make verify-deductive VERUS=<unpacked dir>/verus            # proofs, then the link tests

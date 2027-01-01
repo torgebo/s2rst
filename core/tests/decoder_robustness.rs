@@ -15,7 +15,7 @@
 //! (c) short fully-random inputs. Mutation/random inputs are kept short so a
 //! decoded length field cannot drive a multi-gigabyte allocation during the run.
 
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use s2rst::s2::Face;
@@ -48,8 +48,8 @@ fn rng(seed: u64) -> ChaCha8Rng {
 }
 
 fn rand_point(r: &mut ChaCha8Rng) -> Point {
-    let lat = r.gen_range(-90.0..90.0);
-    let lng = r.gen_range(-180.0..180.0);
+    let lat = r.random_range(-90.0..90.0);
+    let lng = r.random_range(-180.0..180.0);
     LatLng::from_degrees(lat, lng).to_point()
 }
 
@@ -62,7 +62,7 @@ fn rand_cell_ids(r: &mut ChaCha8Rng, n: usize) -> Vec<CellId> {
         .map(|_| {
             let leaf = CellId::from_point(&rand_point(r));
             // Vary the level so the delta encoding sees a range of cells.
-            let level: u8 = r.gen_range(0..=30);
+            let level: u8 = r.random_range(0..=30);
             leaf.parent_at_level(Level::new(level))
         })
         .collect()
@@ -226,12 +226,12 @@ fn for_each_decoder(mut f: impl FnMut(&str, &dyn Fn(&[u8]))) {
 /// A representative valid encoding for each decoder, used as the seed for
 /// truncation and mutation attacks.
 fn valid_encodings(r: &mut ChaCha8Rng) -> Vec<(&'static str, Vec<u8>)> {
-    let u32s: Vec<u32> = (0..16).map(|_| r.r#gen()).collect();
-    let u64s: Vec<u64> = (0..16).map(|_| r.r#gen()).collect();
+    let u32s: Vec<u32> = (0..16).map(|_| r.random()).collect();
+    let u64s: Vec<u64> = (0..16).map(|_| r.random()).collect();
     let strings: Vec<Vec<u8>> = (0..6)
         .map(|_| {
-            let n = r.gen_range(0..12);
-            (0..n).map(|_| r.r#gen()).collect()
+            let n = r.random_range(0..12);
+            (0..n).map(|_| r.random()).collect()
         })
         .collect();
     let cells = rand_cell_ids(r, 16);
@@ -266,15 +266,15 @@ fn decode_by_label(label: &str, b: &[u8]) {
 fn round_trip_valid() {
     let mut r = rng(0xA1);
     for _ in 0..200 {
-        let n = r.gen_range(0..32);
+        let n = r.random_range(0..32);
 
-        let u32s: Vec<u32> = (0..n).map(|_| r.r#gen()).collect();
+        let u32s: Vec<u32> = (0..n).map(|_| r.random()).collect();
         assert_eq!(
             decode_uint_vector_u32(&mut enc_u32_vec(&u32s).as_slice()).unwrap(),
             u32s
         );
 
-        let u64s: Vec<u64> = (0..n).map(|_| r.r#gen()).collect();
+        let u64s: Vec<u64> = (0..n).map(|_| r.random()).collect();
         assert_eq!(
             decode_uint_vector_u64(&mut enc_u64_vec(&u64s).as_slice()).unwrap(),
             u64s
@@ -282,8 +282,8 @@ fn round_trip_valid() {
 
         let strings: Vec<Vec<u8>> = (0..n)
             .map(|_| {
-                let m = r.gen_range(0..16);
-                (0..m).map(|_| r.r#gen()).collect()
+                let m = r.random_range(0..16);
+                (0..m).map(|_| r.random()).collect()
             })
             .collect();
         assert_eq!(
@@ -329,29 +329,29 @@ fn mutation_fuzz() {
     let mut r = rng(0xC3);
     for _ in 0..4000 {
         let seeds = valid_encodings(&mut r);
-        let (_, base) = &seeds[r.gen_range(0..seeds.len())];
+        let (_, base) = &seeds[r.random_range(0..seeds.len())];
         let mut bytes = base.clone();
         // Apply 1–6 random mutations.
-        for _ in 0..r.gen_range(1..=6) {
+        for _ in 0..r.random_range(1..=6) {
             if bytes.is_empty() {
-                bytes.push(r.r#gen());
+                bytes.push(r.random());
                 continue;
             }
-            match r.gen_range(0..4) {
+            match r.random_range(0..4) {
                 0 => {
-                    let i = r.gen_range(0..bytes.len());
-                    bytes[i] ^= 1 << r.gen_range(0..8);
+                    let i = r.random_range(0..bytes.len());
+                    bytes[i] ^= 1 << r.random_range(0..8);
                 }
                 1 => {
-                    let i = r.gen_range(0..bytes.len());
-                    bytes[i] = r.r#gen();
+                    let i = r.random_range(0..bytes.len());
+                    bytes[i] = r.random();
                 }
                 2 => {
-                    let i = r.gen_range(0..=bytes.len());
-                    bytes.insert(i, r.r#gen());
+                    let i = r.random_range(0..=bytes.len());
+                    bytes.insert(i, r.random());
                 }
                 _ => {
-                    let i = r.gen_range(0..bytes.len());
+                    let i = r.random_range(0..bytes.len());
                     bytes.remove(i);
                 }
             }
@@ -365,8 +365,8 @@ fn mutation_fuzz() {
 fn random_bytes_fuzz() {
     let mut r = rng(0xD4);
     for _ in 0..20_000 {
-        let len = r.gen_range(0..=48);
-        let bytes: Vec<u8> = (0..len).map(|_| r.r#gen()).collect();
+        let len = r.random_range(0..=48);
+        let bytes: Vec<u8> = (0..len).map(|_| r.random()).collect();
         decode_by_label("", &bytes);
     }
 }
@@ -581,7 +581,7 @@ fn compressed_points_robustness() {
 
     for _ in 0..100 {
         // Valid data round-trips by count (compression may snap to cell centers).
-        let n = r.gen_range(1..32);
+        let n = r.random_range(1..32);
         let points = rand_points(&mut r, n);
         let xyz = points_to_xyz_face_si_ti(&points);
         let mut buf = Vec::new();
@@ -603,8 +603,8 @@ fn compressed_points_robustness() {
     // Short random inputs, with the level and a capped count derived from the
     // input prefix exactly as the fuzz target does.
     for _ in 0..20_000 {
-        let len = r.gen_range(0..=64);
-        let bytes: Vec<u8> = (0..len).map(|_| r.r#gen()).collect();
+        let len = r.random_range(0..=64);
+        let bytes: Vec<u8> = (0..len).map(|_| r.random()).collect();
         if bytes.len() < 3 {
             continue;
         }
@@ -691,26 +691,26 @@ fn density_tree_robustness() {
     let mut r = rng(0xF6);
     for _ in 0..4000 {
         let mut bytes = valid.clone();
-        for _ in 0..r.gen_range(1..=6) {
+        for _ in 0..r.random_range(1..=6) {
             if bytes.is_empty() {
-                bytes.push(r.r#gen());
+                bytes.push(r.random());
                 continue;
             }
-            match r.gen_range(0..4) {
+            match r.random_range(0..4) {
                 0 => {
-                    let i = r.gen_range(0..bytes.len());
-                    bytes[i] ^= 1 << r.gen_range(0..8);
+                    let i = r.random_range(0..bytes.len());
+                    bytes[i] ^= 1 << r.random_range(0..8);
                 }
                 1 => {
-                    let i = r.gen_range(0..bytes.len());
-                    bytes[i] = r.r#gen();
+                    let i = r.random_range(0..bytes.len());
+                    bytes[i] = r.random();
                 }
                 2 => {
-                    let i = r.gen_range(0..=bytes.len());
-                    bytes.insert(i, r.r#gen());
+                    let i = r.random_range(0..=bytes.len());
+                    bytes.insert(i, r.random());
                 }
                 _ => {
-                    let i = r.gen_range(0..bytes.len());
+                    let i = r.random_range(0..bytes.len());
                     bytes.remove(i);
                 }
             }
@@ -720,8 +720,8 @@ fn density_tree_robustness() {
 
     // Short random inputs — most bounce off the 14-byte magic at `init` ...
     for _ in 0..20_000 {
-        let len = r.gen_range(0..=48);
-        let bytes: Vec<u8> = (0..len).map(|_| r.r#gen()).collect();
+        let len = r.random_range(0..=48);
+        let bytes: Vec<u8> = (0..len).map(|_| r.random()).collect();
         density_no_panic(&bytes);
     }
 
@@ -729,9 +729,9 @@ fn density_tree_robustness() {
     // where the overflow/aliasing bugs lived (the fuzz target needs this seed
     // too: without the magic prefix libFuzzer never gets past `init`).
     for _ in 0..20_000 {
-        let len = r.gen_range(0..=48);
+        let len = r.random_range(0..=48);
         let mut bytes = b"S2DensityTree0".to_vec();
-        bytes.extend((0..len).map(|_| r.r#gen::<u8>()));
+        bytes.extend((0..len).map(|_| r.random::<u8>()));
         density_no_panic(&bytes);
     }
 }
@@ -887,28 +887,28 @@ fn no_decoder_panics_on_any_input() {
         }
     }
     for _ in 0..2000 {
-        let base = &seeds[r.gen_range(0..seeds.len())];
+        let base = &seeds[r.random_range(0..seeds.len())];
         let mut b = base.clone();
-        for _ in 0..r.gen_range(1..=6) {
+        for _ in 0..r.random_range(1..=6) {
             if b.is_empty() {
-                b.push(r.r#gen());
+                b.push(r.random());
                 continue;
             }
-            match r.gen_range(0..4) {
+            match r.random_range(0..4) {
                 0 => {
-                    let i = r.gen_range(0..b.len());
-                    b[i] ^= 1 << r.gen_range(0..8);
+                    let i = r.random_range(0..b.len());
+                    b[i] ^= 1 << r.random_range(0..8);
                 }
                 1 => {
-                    let i = r.gen_range(0..b.len());
-                    b[i] = r.r#gen();
+                    let i = r.random_range(0..b.len());
+                    b[i] = r.random();
                 }
                 2 => {
-                    let i = r.gen_range(0..=b.len());
-                    b.insert(i, r.r#gen());
+                    let i = r.random_range(0..=b.len());
+                    b.insert(i, r.random());
                 }
                 _ => {
-                    let i = r.gen_range(0..b.len());
+                    let i = r.random_range(0..b.len());
                     b.remove(i);
                 }
             }
@@ -916,8 +916,8 @@ fn no_decoder_panics_on_any_input() {
         corpus.push(b);
     }
     for _ in 0..10_000 {
-        let n = r.gen_range(0..=64);
-        corpus.push((0..n).map(|_| r.r#gen()).collect());
+        let n = r.random_range(0..=64);
+        corpus.push((0..n).map(|_| r.random()).collect());
     }
     corpus.push(vec![]);
     for b in 0u16..=255 {
@@ -1144,13 +1144,13 @@ fn text_parsers_random_strings() {
     ];
     let mut r = rng(0x7e47_7e47);
     for _ in 0..5000 {
-        let n = r.gen_range(0..=34);
+        let n = r.random_range(0..=34);
         let mut s = String::new();
         for _ in 0..n {
-            if r.gen_bool(0.1) {
-                s.push(r.gen_range('\0'..=char::MAX));
+            if r.random_bool(0.1) {
+                s.push(r.random_range('\0'..=char::MAX));
             } else {
-                s.push_str(PIECES[r.gen_range(0..PIECES.len())]);
+                s.push_str(PIECES[r.random_range(0..PIECES.len())]);
             }
         }
         check_text_contract(&s);

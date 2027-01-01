@@ -49,7 +49,7 @@ jobs:
           - decode_rect
           - parse_cell_id_text
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rust nightly
         uses: dtolnay/rust-toolchain@nightly
       - uses: Swatinem/rust-cache@v2
@@ -64,7 +64,7 @@ jobs:
       # a prefix match to pull in the most recent prior corpus. Without this the
       # 5-minute budget below would rediscover the same shallow coverage nightly.
       - name: Restore corpus
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: fuzz/corpus/${{ matrix.target }}
           key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
@@ -91,7 +91,7 @@ jobs:
             -- -dict=fuzz.dict -max_total_time=300 -rss_limit_mb=4096
       - name: Upload crash reproducer
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-artifacts-${{ matrix.target }}
           path: fuzz/artifacts/
