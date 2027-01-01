@@ -1445,6 +1445,18 @@ mod quickcheck_tests {
         }
     }
 
+    /// Exact through a `Value`. Through text only approximately: `serde_json`'s default float
+    /// parsing may move a number by one ulp, and not only on the first pass.
+    #[cfg(feature = "serde")]
+    fn serde_roundtrips(c: Cap) -> bool {
+        let value = serde_json::to_value(c).unwrap();
+        let text = serde_json::to_string(&c).unwrap();
+        let from_text: Cap = serde_json::from_str(&text).unwrap();
+        serde_json::from_value::<Cap>(value).unwrap() == c
+            && from_text.is_valid()
+            && from_text.approx_eq(c)
+    }
+
     #[cfg(feature = "serde")]
     #[quickcheck]
     fn prop_serde_roundtrip(x: i32, y: i32, z: i32, r: u32) -> bool {
@@ -1453,12 +1465,15 @@ mod quickcheck_tests {
         }
         let center = Point::from_coords(f64::from(x), f64::from(y), f64::from(z));
         let angle = Angle::from_degrees(f64::from(r % 180));
-        let c = Cap::from_center_angle(center, angle);
-        let json1 = serde_json::to_string(&c).unwrap();
-        let back: Cap = serde_json::from_str(&json1).unwrap();
-        let json2 = serde_json::to_string(&back).unwrap();
-        let back2: Cap = serde_json::from_str(&json2).unwrap();
-        back == back2
+        serde_roundtrips(Cap::from_center_angle(center, angle))
+    }
+
+    /// This centre's z still moves on the second pass through text.
+    #[cfg(feature = "serde")]
+    #[test]
+    fn test_serde_roundtrip_moves_twice_through_text() {
+        let center = Point::from_coords(0.0, 801_283_771.0, 191.0);
+        assert!(serde_roundtrips(Cap::from_point(center)));
     }
 
     // ===== Comprehensive cap tests (ported from C++ s2cap_test.cc) =====
