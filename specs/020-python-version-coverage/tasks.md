@@ -29,7 +29,7 @@
 
 - [X] T009 [P] Correct the comments about PyO3 0.24 in `python/Cargo.toml` and `.github/workflows/CI.yml`
 - [X] T010 Run `make test`
-- [ ] T011 See the seven checks pass on GitHub, and replace `python` in the branch protection if it is required there (maintainer)
+- [X] T011 See the seven checks pass on GitHub (the maintainer reported on 2027-01-02 that the workflows pass). If the branch protection requires `python`, it needs the new names
 
 ## Dependencies
 
