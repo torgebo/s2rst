@@ -3,7 +3,7 @@
 Changes that users of `s2rst` need to know about, newest first. The entries start with 0.6.0; for
 earlier releases, see the git history.
 
-## Unreleased
+## 0.6.1 (2027-01-02)
 
 Dependencies are at their latest releases. Nothing changes in the interface or in the results.
 

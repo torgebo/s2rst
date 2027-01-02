@@ -23,6 +23,16 @@ lock-check: ## Check that every Cargo.lock agrees with its Cargo.toml files
 lock-update: ## Bring every Cargo.lock in line with its Cargo.toml files, changing nothing else
 	@for lock in $(LOCKS); do cargo update --workspace --manifest-path $${lock%.lock}.toml || exit 1; done
 
+.PHONY: changelog-check
+changelog-check: ## Check that the newest entry of CHANGELOG.md is VERSION, e.g. make changelog-check VERSION=0.6.1
+	@tools/changelog-check.sh "$(VERSION)"
+
+# `cargo release` runs this before the release commit (Cargo.toml) and sets NEW_VERSION.
+.PHONY: pre-release
+pre-release:
+	@$(MAKE) --no-print-directory changelog-check VERSION="$(NEW_VERSION)"
+	@$(MAKE) --no-print-directory lock-update
+
 .PHONY: fmt-check
 fmt-check: ## Check Rust formatting without modifying files (cargo fmt --check)
 	cargo fmt --check
