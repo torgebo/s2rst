@@ -4,7 +4,7 @@
 
 **Created**: 2027-01-01
 
-**Status**: Implemented; T019 (the runs on GitHub) is open
+**Status**: Complete; the workflows pass on GitHub. The job `Release` in `CI.yml` runs for tags and manual starts only, so its new actions are first used then
 
 **Input**: User description: "Upgrade dependencies to latest version where possible"
 

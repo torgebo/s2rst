@@ -56,7 +56,7 @@ None: the stories do not depend on shared new code.
 - [X] T016 [P] List the held-back dependencies with version, latest version and reason in `specs/019-upgrade-dependencies/result.md`
 - [X] T017 [P] Tell users in `CHANGELOG.md`
 - [X] T018 Run every part of `make test`, and the checks in `specs/019-upgrade-dependencies/quickstart.md`
-- [ ] T019 See the workflows in `.github/workflows/` run on GitHub with the new actions (needs a push: the maintainer's step)
+- [X] T019 See the workflows in `.github/workflows/` run on GitHub with the new actions (the maintainer reported on 2027-01-02 that they pass, the verification workflows included)
 
 ## Dependencies & Execution Order
 

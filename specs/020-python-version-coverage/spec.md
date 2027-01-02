@@ -4,7 +4,7 @@
 
 **Created**: 2027-01-02
 
-**Status**: Implemented; T011 (the runs on GitHub) is open
+**Status**: Complete; the workflows pass on GitHub
 
 **Input**: User description: "Declare and test every supported Python version: add Python 3.14 and 3.15 to
 the declared versions of the Python package, and run the CI tests of the Python bindings on each version
