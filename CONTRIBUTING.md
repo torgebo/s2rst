@@ -124,6 +124,14 @@ Integration-style tests live under `core/tests/` (e.g.
 Python tests run under `pytest` (`python/tests/`); wasm tests are
 `wasm-bindgen` tests run in Node via `wasm-pack`.
 
+CI runs the Python suite on every supported version, 3.9 to 3.15. To repeat one of these
+checks, name the version; `uv` fetches it if needed (a version your `uv` does not know needs
+`uv self update` first):
+
+```
+UV_PYTHON=3.14 make -C python test
+```
+
 ### Formal verification
 
 `verify/` holds Kani proofs of `CellId`, `CellUnion`, the binary decoding layer and the value

@@ -12,6 +12,8 @@ Dependencies are at their latest releases. Nothing changes in the interface or i
 - The library now needs `num-bigint` 0.5 instead of 0.4. None of its types are in the public interface,
   and a serialised `ExactFloat` looks the same as before. A project that uses `num-bigint` 0.4 itself
   gets both versions until it upgrades.
+- The Python package now lists Python 3.14 and 3.15, and its tests run on every version from 3.9 to
+  3.15. There is still one wheel per platform for all of them.
 
 ## 0.6.0 (2027-01-01)
 

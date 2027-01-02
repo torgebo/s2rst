@@ -62,9 +62,17 @@ jobs:
   # Python bindings: ruff lint/format, mypy + stubtest, pytest. `uv` builds the
   # maturin extension itself, which needs the Rust toolchain (provided by the
   # checked-in rust-toolchain.toml + the toolchain install below).
+  # One job per Python version that python/pyproject.toml lists; change both
+  # together. UV_PYTHON makes every `uv` command in the Makefile use that version.
   python:
-    name: python
+    name: python ${{ matrix.python }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.9', '3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     steps:
       - uses: actions/checkout@v7
       - name: Install Rust (stable)
